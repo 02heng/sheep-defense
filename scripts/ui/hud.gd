@@ -1,6 +1,8 @@
 extends Control
 class_name GameHUD
 
+const RanchStyle = preload("res://scripts/ui/ranch_theme.gd")
+
 @onready var gold_label: Label = $GoldLabel
 @onready var wave_label: Label = $WaveLabel
 @onready var phase_label: Label = $PhaseLabel
@@ -17,7 +19,7 @@ var _event_label: Label = null
 var _sheep_alert_active: bool = false
 var _pause_btn: Button = null
 var _event_info_btn: Button = null
-var _pause_panel: Panel = null
+var _pause_panel: Control = null
 var _event_panel: Panel = null
 var _event_title: Label = null
 var _event_desc: Label = null
@@ -26,6 +28,7 @@ var _event_remain: Label = null
 
 func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	RanchStyle.apply(self)
 	GameManager.gold_changed.connect(_on_gold_changed)
 	GameManager.wave_changed.connect(_on_wave_changed)
 	GameManager.phase_changed.connect(_on_phase_changed)
@@ -45,6 +48,7 @@ func _ready():
 	start_wave_btn.visible = false
 	start_wave_btn.text = "提前开波"
 	start_wave_btn.pressed.connect(_on_early_wave_pressed)
+	_style_hud_labels()
 	_setup_event_label()
 	_setup_pause_ui()
 	_setup_event_info_ui()
@@ -54,6 +58,21 @@ func _ready():
 		if btn:
 			btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	wave_label.text = GameManager.wave_label_text()
+
+
+
+func _style_hud_labels() -> void:
+	for label in [gold_label, wave_label, phase_label, sheep_label, hint_label, result_label]:
+		if label == null:
+			continue
+		label.add_theme_color_override("font_color", RanchStyle.CREAM)
+		label.add_theme_color_override("font_outline_color", RanchStyle.WOOD_EDGE)
+		label.add_theme_constant_override("outline_size", 3)
+	gold_label.add_theme_color_override("font_color", RanchStyle.GOLD)
+	sheep_label.add_theme_color_override("font_color", RanchStyle.GRASS)
+	prep_timer_label.add_theme_color_override("font_color", RanchStyle.GOLD)
+	prep_timer_label.add_theme_color_override("font_outline_color", RanchStyle.WOOD_EDGE)
+	prep_timer_label.add_theme_constant_override("outline_size", 4)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -71,7 +90,9 @@ func _setup_event_label() -> void:
 	_event_label.visible = false
 	_event_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_event_label.add_theme_font_size_override("font_size", 28)
-	_event_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.2))
+	_event_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.28))
+	_event_label.add_theme_color_override("font_outline_color", RanchStyle.WOOD_EDGE)
+	_event_label.add_theme_constant_override("outline_size", 4)
 	_event_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_event_label.offset_top = 80
 	_event_label.offset_bottom = 120
@@ -93,13 +114,15 @@ func _setup_pause_ui() -> void:
 	_pause_btn.pressed.connect(_on_pause_pressed)
 	add_child(_pause_btn)
 
-	_pause_panel = Panel.new()
+	# Full-screen host must NOT be a themed Panel (that paints opaque parchment over the map).
+	_pause_panel = Control.new()
 	_pause_panel.name = "PausePanel"
 	_pause_panel.visible = false
 	_pause_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
+	dim.name = "Dim"
+	dim.color = Color(0.05, 0.08, 0.04, 0.28)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_pause_panel.add_child(dim)
@@ -114,17 +137,30 @@ func _setup_pause_ui() -> void:
 	title.text = "已暂停"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_color_override("font_color", RanchStyle.INK)
+	title.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.35))
+	title.add_theme_constant_override("outline_size", 2)
 	box.add_child(title)
 	var tip := Label.new()
 	tip.text = "按 Esc / P 或点下方按钮继续"
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.add_theme_color_override("font_color", RanchStyle.INK_MUTED)
 	box.add_child(tip)
 	var resume := Button.new()
 	resume.text = "继续游戏"
 	resume.custom_minimum_size = Vector2(0, 44)
 	resume.pressed.connect(func(): GameManager.set_paused(false))
 	box.add_child(resume)
-	_pause_panel.add_child(box)
+	var card := Panel.new()
+	card.name = "PauseCard"
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -160
+	card.offset_right = 160
+	card.offset_top = -100
+	card.offset_bottom = 100
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pause_panel.add_child(card)
+	card.add_child(box)
 	add_child(_pause_panel)
 
 
@@ -171,16 +207,20 @@ func _setup_event_info_ui() -> void:
 
 	_event_title = Label.new()
 	_event_title.add_theme_font_size_override("font_size", 22)
+	_event_title.add_theme_color_override("font_color", RanchStyle.INK)
+	_event_title.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.25))
+	_event_title.add_theme_constant_override("outline_size", 1)
 	_event_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_event_title)
 
 	_event_remain = Label.new()
-	_event_remain.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0))
+	_event_remain.add_theme_color_override("font_color", Color(0.45, 0.32, 0.08, 1.0))
 	vbox.add_child(_event_remain)
 
 	_event_desc = Label.new()
 	_event_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_event_desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_event_desc.add_theme_color_override("font_color", RanchStyle.INK_MUTED)
 	vbox.add_child(_event_desc)
 
 	var close_btn := Button.new()

@@ -9,6 +9,7 @@ var create_cloud: bool = false
 var cloud_damage: float = 0.0
 var cloud_duration: float = 0.0
 var cloud_radius: float = 0.0
+var stun_chance: float = 0.0
 var stun_duration: float = 0.0
 var impact_vfx: String = ""
 var slow_amount: float = 0.0
@@ -50,8 +51,10 @@ func _explode():
 			if wolf.try_evade():
 				continue
 			wolf.take_damage(damage)
-			if stun_duration > 0:
-				wolf.stun(stun_duration)
+			if stun_duration > 0.0:
+				var chance := stun_chance if stun_chance > 0.0 else 1.0
+				if randf() < chance:
+					wolf.stun(stun_duration)
 			elif freeze_chance > 0.0 and randf() < freeze_chance:
 				wolf.freeze(freeze_duration if freeze_duration > 0.0 else 1.0)
 			elif slow_amount > 0.0:

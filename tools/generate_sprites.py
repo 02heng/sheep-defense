@@ -876,6 +876,106 @@ EVENT_BG_ASSETS: list[AssetSpec] = [
         subdir="bg",
     ),
     AssetSpec(
+        "bg_scatter",
+        "pastoral meadow with many small dark burrow holes scattered at field edges, top-down game background",
+        "1024x576",
+        (1280, 720),
+        "bg_scatter.png",
+        use_chroma=False,
+        style=EVENT_BG_STYLE,
+        subdir="bg",
+    ),
+    AssetSpec(
+        "bg_blood_moon",
+        "blood-red moonlit meadow, crimson sky glow over green grass, ominous pastoral battlefield, top-down",
+        "1024x576",
+        (1280, 720),
+        "bg_blood_moon.png",
+        use_chroma=False,
+        style=EVENT_BG_STYLE,
+        subdir="bg",
+    ),
+    AssetSpec(
+        "bg_ironhide",
+        "rocky armored meadow with iron-gray stones and metallic glints in grass, top-down game background",
+        "1024x576",
+        (1280, 720),
+        "bg_ironhide.png",
+        use_chroma=False,
+        style=EVENT_BG_STYLE,
+        subdir="bg",
+    ),
+    AssetSpec(
+        "bg_swarm",
+        "overrun meadow packed with trampled grass trails and dense wolf-pack tracks, top-down",
+        "1024x576",
+        (1280, 720),
+        "bg_swarm.png",
+        use_chroma=False,
+        style=EVENT_BG_STYLE,
+        subdir="bg",
+    ),
+    AssetSpec(
+        "bg_greed",
+        "golden-tinted meadow with scattered coins and greed curse glow on grass, top-down pastoral",
+        "1024x576",
+        (1280, 720),
+        "bg_greed.png",
+        use_chroma=False,
+        style=EVENT_BG_STYLE,
+        subdir="bg",
+    ),
+    AssetSpec(
+        "bg_fatigue",
+        "dusty tired meadow under heavy yellow haze, wilted grass, top-down game background",
+        "1024x576",
+        (1280, 720),
+        "bg_fatigue.png",
+        use_chroma=False,
+        style=EVENT_BG_STYLE,
+        subdir="bg",
+    ),
+    AssetSpec(
+        "bg_regen",
+        "lush regenerating meadow with glowing green moss patches and life aura, top-down",
+        "1024x576",
+        (1280, 720),
+        "bg_regen.png",
+        use_chroma=False,
+        style=EVENT_BG_STYLE,
+        subdir="bg",
+    ),
+    AssetSpec(
+        "bg_hunter",
+        "hunting-ground meadow with claw marks and predator trails toward a wooden fort, top-down",
+        "1024x576",
+        (1280, 720),
+        "bg_hunter.png",
+        use_chroma=False,
+        style=EVENT_BG_STYLE,
+        subdir="bg",
+    ),
+    AssetSpec(
+        "bg_eclipse",
+        "eclipsed dark meadow under black-sun twilight, cool blue-purple shadows on grass, top-down",
+        "1024x576",
+        (1280, 720),
+        "bg_eclipse.png",
+        use_chroma=False,
+        style=EVENT_BG_STYLE,
+        subdir="bg",
+    ),
+    AssetSpec(
+        "bg_frenzy",
+        "chaotic wind-swept meadow with motion-blurred grass streaks, urgent orange sky, top-down",
+        "1024x576",
+        (1280, 720),
+        "bg_frenzy.png",
+        use_chroma=False,
+        style=EVENT_BG_STYLE,
+        subdir="bg",
+    ),
+    AssetSpec(
         "portal_gate",
         "top-down magical stone portal ring with swirling purple energy, single gate arch from above",
         "512x512",
@@ -975,7 +1075,57 @@ def _build_combo_assets() -> list[AssetSpec]:
 
 
 COMBO_ASSETS = _build_combo_assets()
-ALL_ASSETS = ASSETS + UPGRADE_ASSETS + VFX_ASSETS + COMBO_ASSETS + EVENT_BG_ASSETS
+
+UI_STYLE = (
+    "2D game UI texture, pastoral ranch, warm oak accents, soft painted edges, "
+    "pixel art friendly, flat orthographic, "
+    "ONLY the single UI element centered, "
+    "NO text, NO letters, NO logos, NO characters, NO animals, UI skin asset"
+)
+
+UI_CHROMA = (
+    UI_STYLE + ", "
+    "centered on perfectly flat solid magenta chroma key background exactly #FF00FF, "
+    "clean silhouette, transparent-ready cutout"
+)
+
+UI_ASSETS: list[AssetSpec] = [
+    AssetSpec(
+        "ui_panel_wood",
+        "ONLY a square aged parchment paper sheet with torn deckled edges, beige stained paper, "
+        "NO wooden frame, NO wood planks, NO border boards, single parchment card",
+        "512x512",
+        (200, 200),
+        "ui_panel_parchment.png",
+        use_chroma=True,
+        style=UI_CHROMA,
+        subdir="ui",
+    ),
+    AssetSpec(
+        "ui_button_primary",
+        "ONLY a horizontal wooden game UI button with thin green grass rim, warm oak plank face, "
+        "NO background board, NO wall, single button cutout",
+        "1024x512",
+        (220, 64),
+        "ui_button_primary.png",
+        use_chroma=True,
+        style=UI_CHROMA,
+        subdir="ui",
+    ),
+    AssetSpec(
+        "ui_button_secondary",
+        "ONLY a small horizontal light birch wood UI button with dark outline, "
+        "NO background planks, NO wall, single button cutout",
+        "1024x512",
+        (220, 64),
+        "ui_button_secondary.png",
+        use_chroma=True,
+        style=UI_CHROMA,
+        subdir="ui",
+    ),
+]
+
+ALL_ASSETS = ASSETS + UPGRADE_ASSETS + VFX_ASSETS + COMBO_ASSETS + EVENT_BG_ASSETS + UI_ASSETS
 
 
 def load_api_key(explicit: str | None) -> str:

@@ -40,7 +40,10 @@ func _apply_cannon_effects(cannonball: Node) -> void:
 			cannonball.cloud_radius = p["cloud_radius"]
 			cannonball.impact_vfx = "poison_cloud"
 		"shock":
-			cannonball.stun_duration = Data.TOWERS["cannon"]["element_upgrades"]["shock"]["stun_duration"] * apex_mult
+			var shock_cfg: Dictionary = Data.TOWERS["cannon"]["element_upgrades"]["shock"]
+			var chance := float(shock_cfg.get("stun_chance", 0.28)) * (1.15 if is_apex else 1.0)
+			cannonball.stun_chance = minf(chance, 0.35)
+			cannonball.stun_duration = float(shock_cfg.get("stun_duration", 0.45)) * apex_mult
 			cannonball.impact_vfx = "shock"
 
 

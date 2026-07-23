@@ -333,6 +333,26 @@ func _bg_tint_for_event(kind: WaveEvents.Kind) -> Color:
 			return Color(1.05, 0.95, 1.1)
 		WaveEvents.Kind.PORTAL:
 			return Color(0.95, 0.85, 1.15)
+		WaveEvents.Kind.SCATTER:
+			return Color(0.95, 1.05, 0.9)
+		WaveEvents.Kind.BLOOD_MOON:
+			return Color(1.25, 0.7, 0.7)
+		WaveEvents.Kind.IRONHIDE:
+			return Color(0.85, 0.88, 0.95)
+		WaveEvents.Kind.SWARM:
+			return Color(1.05, 0.95, 0.8)
+		WaveEvents.Kind.GREED:
+			return Color(1.15, 1.05, 0.7)
+		WaveEvents.Kind.FATIGUE:
+			return Color(0.9, 0.88, 0.82)
+		WaveEvents.Kind.REGEN:
+			return Color(0.8, 1.1, 0.85)
+		WaveEvents.Kind.HUNTER:
+			return Color(1.1, 0.85, 0.7)
+		WaveEvents.Kind.ECLIPSE:
+			return Color(0.65, 0.7, 0.85)
+		WaveEvents.Kind.FRENZY:
+			return Color(1.2, 0.9, 0.75)
 		_:
 			return Color.WHITE
 

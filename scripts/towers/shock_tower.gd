@@ -1,6 +1,7 @@
 extends TowerBase
 class_name ShockTower
 
+var stun_chance: float = 0.0
 var stun_duration: float = 0.0
 var slow_amount: float = 0.0
 var slow_duration: float = 0.0
@@ -165,8 +166,11 @@ func _apply_element(wolf: Node2D) -> void:
 	_sync_element_stats()
 	match element_key:
 		"stun":
-			if stun_duration > 0:
-				wolf.stun(stun_duration * (1.3 if is_apex else 1.0))
+			if stun_duration > 0.0:
+				var chance := stun_chance if stun_chance > 0.0 else 1.0
+				chance = minf(chance * (1.15 if is_apex else 1.0), 0.35)
+				if randf() < chance:
+					wolf.stun(stun_duration * (1.3 if is_apex else 1.0))
 		"slow":
 			if slow_amount > 0:
 				wolf.slow(slow_amount, slow_duration * (1.3 if is_apex else 1.0))
@@ -181,7 +185,8 @@ func _sync_element_stats() -> void:
 	var cfg: Dictionary = Data.TOWERS["shock"]["element_upgrades"][element_key]
 	match element_key:
 		"stun":
-			stun_duration = cfg["stun_duration"]
+			stun_chance = float(cfg.get("stun_chance", 0.28))
+			stun_duration = float(cfg.get("stun_duration", 0.45))
 		"slow":
 			slow_amount = cfg["slow_amount"]
 			slow_duration = cfg["slow_duration"]

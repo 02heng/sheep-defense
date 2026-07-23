@@ -96,7 +96,8 @@ func _refresh_combat_shapes() -> void:
 	detection_area.get_node("CollisionShape2D").shape.radius = effective_range
 	detection_area.collision_mask = 2
 	if attack_speed > 0.01:
-		attack_timer.wait_time = 1.0 / attack_speed
+		var aspd := attack_speed * maxf(GameManager.tower_aspd_mult, 0.2)
+		attack_timer.wait_time = 1.0 / aspd
 
 
 func apply_evolution(option_id: String) -> Dictionary:

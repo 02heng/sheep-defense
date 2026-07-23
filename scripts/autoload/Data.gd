@@ -28,10 +28,10 @@ const TOWERS := {
 			"ice": {
 				"name": "Ice Arrows",
 				"cost": 40,
-				"description": "Usually slows; chance to freeze solid",
+				"description": "Usually slows; low chance to freeze solid",
 				"slow_amount": 0.4,
 				"slow_duration": 2.0,
-				"freeze_chance": 0.25,
+				"freeze_chance": 0.12,
 				"freeze_duration": 1.0,
 				"levels": [1.0, 1.5, 2.0],
 			},
@@ -82,8 +82,9 @@ const TOWERS := {
 			"shock": {
 				"name": "Shock Shells",
 				"cost": 55,
-				"description": "Stuns wolves briefly on hit",
-				"stun_duration": 1.0,
+				"description": "Chance to briefly paralyze on hit",
+				"stun_chance": 0.28,
+				"stun_duration": 0.45,
 				"levels": [1.0, 1.5, 2.0],
 			},
 		},
@@ -107,8 +108,9 @@ const TOWERS := {
 			"stun": {
 				"name": "Paralysis Pulse",
 				"cost": 45,
-				"description": "Shockwave stuns wolves briefly",
-				"stun_duration": 0.6,
+				"description": "Shockwave has a good chance to briefly paralyze",
+				"stun_chance": 0.28,
+				"stun_duration": 0.45,
 				"levels": [1.0, 1.5, 2.0],
 			},
 			"slow": {
@@ -687,7 +689,7 @@ func get_evolution_options(tower: Node) -> Array[Dictionary]:
 				options.append(_evo_opt(base_line, "morph:gas", "毒气炮", TIER2_UPGRADE_COST, "gas_cannon", "毒云残留"))
 				options.append(_evo_opt(base_line, "element:explosive", "爆破弹", TIER2_UPGRADE_COST, "cannon", "爆炸增强", "explosive"))
 				options.append(_evo_opt(base_line, "element:poison", "毒弹", TIER2_UPGRADE_COST, "cannon", "毒云", "poison"))
-				options.append(_evo_opt(base_line, "element:shock", "震弹", TIER2_UPGRADE_COST, "cannon", "短暂眩晕", "shock"))
+				options.append(_evo_opt(base_line, "element:shock", "震弹", TIER2_UPGRADE_COST, "cannon", "概率短麻痹", "shock"))
 			elif tier == 2:
 				_append_tier3_options(options, base_line, tower_type, element_key, attack_mode, ["grenade", "gas"], ["explosive", "poison", "shock"])
 		"shock":
@@ -698,7 +700,7 @@ func get_evolution_options(tower: Node) -> Array[Dictionary]:
 			elif tier == 1:
 				options.append(_evo_opt(base_line, "morph:chain", "链电塔", TIER2_UPGRADE_COST, "chain_shock", "弹跳连锁"))
 				options.append(_evo_opt(base_line, "morph:stasis", "静滞塔", TIER2_UPGRADE_COST, "stasis", "强减速圈"))
-				options.append(_evo_opt(base_line, "element:stun", "麻痹脉冲", TIER2_UPGRADE_COST, "shock", "眩晕", "stun"))
+				options.append(_evo_opt(base_line, "element:stun", "麻痹脉冲", TIER2_UPGRADE_COST, "shock", "概率短麻痹", "stun"))
 				options.append(_evo_opt(base_line, "element:slow", "霜冻脉冲", TIER2_UPGRADE_COST, "shock", "减速", "slow"))
 				options.append(_evo_opt(base_line, "element:burn", "等离子脉冲", TIER2_UPGRADE_COST, "shock", "灼烧", "burn"))
 			elif tier == 2:

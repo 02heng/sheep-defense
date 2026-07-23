@@ -50,9 +50,10 @@ func setup_stats():
 		set(stat, cfg["stats"][stat])
 	var hp_mult := Data.get_wolf_hp_multiplier(spawn_wave)
 	var gold_mult := Data.get_wolf_gold_multiplier(spawn_wave)
-	hp *= hp_mult
+	hp *= hp_mult * GameManager.wolf_hp_mult
 	max_hp = hp
-	gold_yield = maxi(1, int(round(float(gold_yield) * gold_mult)))
+	speed *= GameManager.wolf_speed_mult
+	gold_yield = maxi(1, int(round(float(gold_yield) * gold_mult * GameManager.gold_reward_mult)))
 	_visual_scale = float(cfg.get("visual_scale", 0.55))
 	WolfAnimations.apply_to(animated_sprite, wolf_type)
 	animated_sprite.scale = Vector2(_visual_scale, _visual_scale)
@@ -102,6 +103,10 @@ func _physics_process(delta):
 	if state == WolfState.DEAD:
 		return
 	_portal_cd = maxf(_portal_cd - delta, 0.0)
+	if GameManager.wolf_regen_per_sec > 0.0 and hp < max_hp:
+		hp = minf(max_hp, hp + GameManager.wolf_regen_per_sec * delta)
+		if _health_bar:
+			_health_bar.set_ratio(hp / maxf(max_hp, 1.0))
 	match state:
 		WolfState.SEEKING_SHEEP:
 			var sieging := false
@@ -296,7 +301,7 @@ func _try_siege_towers(delta: float) -> bool:
 	velocity = Vector2.ZERO
 	if _siege_timer <= 0.0:
 		_siege_timer = 0.6
-		best.take_damage(8.0)
+		best.take_damage(8.0 * GameManager.tower_damage_from_wolves_mult)
 	return true
 
 
@@ -358,6 +363,7 @@ func slow(amount: float, duration: float):
 func take_damage(amount: float):
 	if not is_instance_valid(self) or state == WolfState.DEAD:
 		return
+	amount *= GameManager.wolf_damage_taken_mult
 	hp -= amount
 	flash_red()
 	if _health_bar:

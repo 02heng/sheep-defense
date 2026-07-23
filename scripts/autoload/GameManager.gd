@@ -24,6 +24,7 @@ var spawner_ref: WolfSpawner = null
 var wave_seconds_left: float = WAVE_INTERVAL
 var range_mult: float = 1.0
 var current_event: WaveEvents.Kind = WaveEvents.Kind.NONE
+var current_events: Array = []
 var current_effect: Dictionary = {}
 var towers_movable: bool = false
 var wolves_phase_towers: bool = false
@@ -32,6 +33,15 @@ var wolf_evasion_chance: float = 0.0
 var wolf_wander: bool = false
 var sheep_relay: bool = false
 var spawn_portals: int = 0
+var scatter_spawn: bool = false
+var wolf_hp_mult: float = 1.0
+var wolf_speed_mult: float = 1.0
+var wolf_damage_taken_mult: float = 1.0
+var gold_reward_mult: float = 1.0
+var tower_aspd_mult: float = 1.0
+var wolf_regen_per_sec: float = 0.0
+var tower_damage_from_wolves_mult: float = 1.0
+var spawn_count_mult: float = 1.0
 var bg_path: String = "res://assets/sprites/grass_bg.png"
 var event_waves_left: int = 0
 var event_duration_total: int = 0
@@ -100,6 +110,7 @@ func _reset_modifiers_state() -> void:
 	current_effect = WaveEvents.default_effect()
 	range_mult = 1.0
 	current_event = WaveEvents.Kind.NONE
+	current_events = []
 	towers_movable = false
 	wolves_phase_towers = false
 	towers_attackable = false
@@ -107,12 +118,22 @@ func _reset_modifiers_state() -> void:
 	wolf_wander = false
 	sheep_relay = false
 	spawn_portals = 0
+	scatter_spawn = false
+	wolf_hp_mult = 1.0
+	wolf_speed_mult = 1.0
+	wolf_damage_taken_mult = 1.0
+	gold_reward_mult = 1.0
+	tower_aspd_mult = 1.0
+	wolf_regen_per_sec = 0.0
+	tower_damage_from_wolves_mult = 1.0
+	spawn_count_mult = 1.0
 	bg_path = str(current_effect.get("bg_path", "res://assets/sprites/grass_bg.png"))
 
 
 func clear_wave_modifiers() -> void:
 	_reset_modifiers_state()
 	_refresh_all_tower_ranges()
+	_refresh_all_tower_aspd()
 	wave_event_changed.emit("")
 	wave_modifiers_changed.emit(current_effect)
 
@@ -120,6 +141,7 @@ func clear_wave_modifiers() -> void:
 func _apply_effect_dict(applied: Dictionary) -> void:
 	current_effect = applied
 	current_event = applied.get("kind", WaveEvents.Kind.NONE) as WaveEvents.Kind
+	current_events = applied.get("kinds", [])
 	range_mult = float(applied.get("range_mult", 1.0))
 	towers_movable = bool(applied.get("towers_movable", false))
 	wolves_phase_towers = bool(applied.get("wolves_phase_towers", false))
@@ -128,11 +150,27 @@ func _apply_effect_dict(applied: Dictionary) -> void:
 	wolf_wander = bool(applied.get("wolf_wander", false))
 	sheep_relay = bool(applied.get("sheep_relay", false))
 	spawn_portals = int(applied.get("spawn_portals", 0))
+	scatter_spawn = bool(applied.get("scatter_spawn", false))
+	wolf_hp_mult = float(applied.get("wolf_hp_mult", 1.0))
+	wolf_speed_mult = float(applied.get("wolf_speed_mult", 1.0))
+	wolf_damage_taken_mult = float(applied.get("wolf_damage_taken_mult", 1.0))
+	gold_reward_mult = float(applied.get("gold_reward_mult", 1.0))
+	tower_aspd_mult = float(applied.get("tower_aspd_mult", 1.0))
+	wolf_regen_per_sec = float(applied.get("wolf_regen_per_sec", 0.0))
+	tower_damage_from_wolves_mult = float(applied.get("tower_damage_from_wolves_mult", 1.0))
+	spawn_count_mult = float(applied.get("spawn_count_mult", 1.0))
 	bg_path = str(applied.get("bg_path", WaveEvents.BG_PATHS[WaveEvents.Kind.NONE]))
 	_refresh_all_tower_ranges()
+	_refresh_all_tower_aspd()
 	wave_event_changed.emit(str(applied.get("label", "")))
 	wave_modifiers_changed.emit(applied)
 	event_period_changed.emit(current_event, event_waves_left, event_duration_total)
+
+
+func _refresh_all_tower_aspd() -> void:
+	for tower in towers:
+		if is_instance_valid(tower) and tower.has_method("_refresh_combat_shapes"):
+			tower._refresh_combat_shapes()
 
 
 func toggle_pause() -> bool:
@@ -325,35 +363,61 @@ func start_next_wave():
 		phase = Phase.COMBAT
 		phase_changed.emit(phase)
 	wave_changed.emit(current_wave)
-	var is_campaign := game_mode == GameMode.CAMPAIGN
 	var config := Data.get_wave_config(current_wave)
 	if spawner_ref:
 		spawner_ref.start_wave(config)
-	# Event/BG periods last 5–10 waves; only roll a new one when remaining hits 0.
+	# Event/BG periods last 5–10 waves; only roll a new stack when remaining hits 0.
 	if event_waves_left <= 0:
-		var kind := WaveEvents.pick_for_wave(current_wave, is_campaign)
-		event_duration_total = WaveEvents.roll_duration()
-		event_waves_left = event_duration_total
-		var applied := WaveEvents.apply(kind, config, spawner_ref)
-		_apply_effect_dict(applied)
+		var kinds := WaveEvents.pick_kinds_for_wave(current_wave)
+		if current_wave <= 10:
+			event_duration_total = 0
+			event_waves_left = 0
+			var calm := WaveEvents.apply_many([], config, spawner_ref)
+			_apply_effect_dict(calm)
+		else:
+			event_duration_total = WaveEvents.roll_duration()
+			event_waves_left = event_duration_total
+			var applied := WaveEvents.apply_many(kinds, config, spawner_ref)
+			_apply_effect_dict(applied)
+			_apply_spawn_count_mult()
 	else:
-		# Same event/BG: only refresh spawn-side hooks for this wave's pack.
 		_reapply_spawn_hooks(config)
-	event_waves_left = maxi(event_waves_left - 1, 0)
+		_apply_spawn_count_mult()
+	if event_waves_left > 0:
+		event_waves_left = maxi(event_waves_left - 1, 0)
 	event_period_changed.emit(current_event, event_waves_left, event_duration_total)
+
+
+func _apply_spawn_count_mult() -> void:
+	if spawner_ref == null or spawn_count_mult <= 1.01:
+		return
+	var extra := int(floor(float(spawner_ref.wolf_types_for_wave.size()) * (spawn_count_mult - 1.0)))
+	if extra <= 0:
+		return
+	var base: Array[String] = spawner_ref.wolf_types_for_wave.duplicate()
+	for i in extra:
+		if base.is_empty():
+			break
+		spawner_ref.wolf_types_for_wave.append(base[i % base.size()])
+	spawner_ref.wolves_to_spawn = spawner_ref.wolf_types_for_wave.size()
+	# Respect global wave cap via Data if available.
+	if Data.has_method("_clamp_wave_spawns"):
+		pass
+	var cap: int = Data.MAX_WOLVES_PER_WAVE
+	if spawner_ref.wolves_to_spawn > cap:
+		spawner_ref.wolf_types_for_wave.resize(cap)
+		spawner_ref.wolves_to_spawn = cap
 
 
 func _reapply_spawn_hooks(_config: Dictionary) -> void:
 	if spawner_ref == null:
 		return
-	match current_event:
-		WaveEvents.Kind.RUSH:
-			spawner_ref.spawn_interval = maxf(0.2, spawner_ref.spawn_interval * 0.5)
-		WaveEvents.Kind.ALPHA:
-			if spawner_ref.wolf_types_for_wave.size() > 0:
-				spawner_ref.wolf_types_for_wave[0] = "boss"
-		_:
-			pass
+	if bool(current_effect.get("force_alpha", false)) or current_event == WaveEvents.Kind.ALPHA:
+		if spawner_ref.wolf_types_for_wave.size() > 0:
+			spawner_ref.wolf_types_for_wave[0] = "boss"
+	var interval_mult := float(current_effect.get("spawn_interval_mult", 1.0))
+	if interval_mult < 0.99:
+		spawner_ref.spawn_interval = maxf(0.15, spawner_ref.spawn_interval * interval_mult)
 
 
 func is_intermission() -> bool:

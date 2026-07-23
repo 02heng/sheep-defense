@@ -42,10 +42,30 @@ func _spawn_wolf():
 	var wolf: Wolf = WOLF_SCENE.instantiate()
 	wolf.wolf_type = wolf_type
 	wolf.spawn_wave = wave_index
-	wolf.global_position = global_position
+	if GameManager.scatter_spawn:
+		wolf.global_position = _random_edge_spawn()
+	else:
+		wolf.global_position = global_position
 	get_tree().current_scene.add_child(wolf)
 	wolf_spawned.emit(wolf)
 	wolves_spawned += 1
+
+
+func _random_edge_spawn() -> Vector2:
+	## Spawn along map edges (viewport-sized playfield ~1280x720).
+	var margin := 40.0
+	var w := 1280.0
+	var h := 720.0
+	var side := randi() % 4
+	match side:
+		0:
+			return Vector2(randf_range(margin, w - margin), margin)
+		1:
+			return Vector2(randf_range(margin, w - margin), h - margin)
+		2:
+			return Vector2(margin, randf_range(margin, h - margin))
+		_:
+			return Vector2(w - margin, randf_range(margin, h - margin))
 
 func all_spawned() -> bool:
 	return wolves_spawned >= wolves_to_spawn

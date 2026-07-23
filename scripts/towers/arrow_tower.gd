@@ -75,7 +75,7 @@ func _apply_element_to_projectile(proj: Node) -> void:
 			var cfg_i = Data.TOWERS["arrow"]["element_upgrades"]["ice"]
 			proj.slow_amount = cfg_i["slow_amount"]
 			proj.slow_duration = cfg_i["slow_duration"] * (1.4 if is_apex else 1.0)
-			proj.freeze_chance = float(cfg_i.get("freeze_chance", 0.25)) * (1.15 if is_apex else 1.0)
+			proj.freeze_chance = minf(float(cfg_i.get("freeze_chance", 0.12)) * (1.15 if is_apex else 1.0), 0.15)
 			proj.freeze_duration = float(cfg_i.get("freeze_duration", 1.0)) * (1.2 if is_apex else 1.0)
 			proj._effect_type = "ice_hit"
 		"lightning":
@@ -94,7 +94,7 @@ func _apply_element_direct(wolf: Node) -> void:
 			_dot_on(wolf, cfg["dot_damage"] * (1.5 if is_apex else 1.0), cfg["dot_duration"])
 		"ice":
 			var cfg_i = Data.TOWERS["arrow"]["element_upgrades"]["ice"]
-			var chance := float(cfg_i.get("freeze_chance", 0.25)) * (1.15 if is_apex else 1.0)
+			var chance := minf(float(cfg_i.get("freeze_chance", 0.12)) * (1.15 if is_apex else 1.0), 0.15)
 			if randf() < chance:
 				wolf.freeze(float(cfg_i.get("freeze_duration", 1.0)) * (1.2 if is_apex else 1.0))
 			else:
