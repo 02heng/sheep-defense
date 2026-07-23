@@ -1,0 +1,47 @@
+# Godot 4+
+.godot/
+.nomedia
+.import/
+export.cfg
+export_credentials.cfg
+*.translation
+*.tmp
+~*.dll
+
+# Mono / C#
+.mono/
+data_*/
+mono_crash.*.json
+
+# Local / secrets / machine-specific
+.env
+.env.*
+*.local
+.mcp.json
+.cursor/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Debug screenshots
+mcp_debug_screenshot.png
+mcp_debug_screenshot.png.import
+screenshot_test.png
+screenshot_test.png.import
+
+# Python
+__pycache__/
+*.py[cod]
+*.log
+tools/generate_log.txt
+tools/generate_combo_log.txt
+
+# Exports / builds
+production/*.exe
+production/*.pck
+production/*.zip
+*.exe
+*.pck

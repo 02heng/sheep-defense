@@ -1,0 +1,46 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__godot-mcp-pro__get_project_info",
+      "mcp__godot-mcp-pro__get_filesystem_tree",
+      "mcp__godot-mcp-pro__get_input_actions",
+      "mcp__godot-mcp-pro__get_scene_tree",
+      "mcp__godot-mcp-pro__get_project_settings",
+      "mcp__godot-mcp-pro__edit_script",
+      "Read(//c/Program Files/**)",
+      "Read(//c/Program Files \\(x86\\)/**)",
+      "Bash(where godot *)",
+      "Bash(unzip -l \"D:/下载/Godot_v4.6.2-stable_win64.exe.zip\")",
+      "Bash(unzip -o \"D:/下载/Godot_v4.6.2-stable_win64.exe.zip\" -d \"D:/godot/\")",
+      "Bash(start *)",
+      "mcp__godot-mcp-pro__get_editor_errors",
+      "mcp__godot-mcp-pro__open_scene",
+      "mcp__godot-mcp-pro__reload_project",
+      "Bash(sed -n '38p' \"E:/桌面/cursor/sheep-defense/scripts/systems/fence.gd\")",
+      "Bash(sed -n '60,61p' \"E:/桌面/cursor/sheep-defense/scripts/systems/fence.gd\")",
+      "Bash(sed -n '134p' \"E:/桌面/cursor/sheep-defense/scripts/towers/tower_base.gd\")",
+      "mcp__godot-mcp-pro__validate_script",
+      "mcp__godot-mcp-pro__get_output_log",
+      "mcp__godot-mcp-pro__execute_editor_script",
+      "mcp__godot-mcp-pro__play_scene",
+      "mcp__godot-mcp-pro__get_game_screenshot",
+      "mcp__godot-mcp-pro__get_game_scene_tree",
+      "mcp__godot-mcp-pro__get_game_node_properties",
+      "mcp__godot-mcp-pro__click_button_by_text",
+      "mcp__godot-mcp-pro__execute_game_script",
+      "mcp__godot-mcp-pro__read_script",
+      "mcp__godot-mcp-pro__get_scene_file_content",
+      "mcp__godot-mcp-pro__capture_frames",
+      "mcp__godot-mcp-pro__stop_scene",
+      "mcp__godot-mcp-pro__wait_for_node",
+      "mcp__godot-mcp-pro__monitor_properties",
+      "mcp__godot-mcp-pro__find_ui_elements",
+      "mcp__godot-mcp-pro__simulate_mouse_move",
+      "mcp__godot-mcp-pro__set_input_action"
+    ]
+  },
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "godot-mcp-pro"
+  ]
+}

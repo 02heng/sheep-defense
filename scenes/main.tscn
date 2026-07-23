@@ -1,0 +1,87 @@
+[gd_scene format=3 uid="uid://cesyqldjfnrc7"]
+
+[ext_resource type="Script" uid="uid://gjydp1s0ph8u" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://b770dbb2ykrpx" path="res://scripts/enemies/sheep.gd" id="2_sheep"]
+[ext_resource type="Script" uid="uid://be3yb8e27odp6" path="res://scripts/systems/fence.gd" id="3_fence"]
+[ext_resource type="Script" uid="uid://c277bxa3a58ln" path="res://scripts/systems/wolf_spawner.gd" id="4_spawner"]
+[ext_resource type="Script" uid="uid://dt24d7ndm5xm0" path="res://scripts/systems/wolf_pathfinding.gd" id="5_path"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="6_hud"]
+[ext_resource type="Texture2D" path="res://assets/sprites/sheep.png" id="7_sheep_tex"]
+[ext_resource type="Texture2D" uid="uid://ceroh2o7lyla4" path="res://assets/sprites/grass_bg.png" id="8_grass_tex"]
+[ext_resource type="Texture2D" uid="uid://bvysk3yaa331a" path="res://assets/sprites/cave.png" id="9_cave_tex"]
+[ext_resource type="Script" path="res://scripts/ui/tower_picker.gd" id="10_picker"]
+[ext_resource type="Script" path="res://scripts/ui/tower_manage_picker.gd" id="11_manage"]
+
+[sub_resource type="CircleShape2D" id="Circle_Cave"]
+radius = 48.0
+
+[sub_resource type="CircleShape2D" id="Circle_Sheep"]
+radius = 16.0
+
+[node name="Main" type="Node2D" unique_id=1119545680]
+script = ExtResource("1_main")
+
+[node name="GrassBg" type="Sprite2D" parent="." unique_id=110858537]
+z_index = -10
+position = Vector2(640, 360)
+texture = ExtResource("8_grass_tex")
+
+[node name="Camera2D" type="Camera2D" parent="." unique_id=879892403]
+position = Vector2(640, 360)
+
+[node name="Cave" type="Marker2D" parent="." unique_id=1613260613]
+position = Vector2(100, 360)
+
+[node name="CaveSprite" type="Sprite2D" parent="Cave" unique_id=92577326]
+scale = Vector2(0.55, 0.55)
+texture = ExtResource("9_cave_tex")
+
+[node name="CaveDetector" type="Area2D" parent="." unique_id=1370655766]
+position = Vector2(100, 360)
+collision_layer = 0
+collision_mask = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="CaveDetector" unique_id=2027786342]
+shape = SubResource("Circle_Cave")
+
+[node name="WolfSpawner" type="Node2D" parent="." unique_id=164280122]
+position = Vector2(100, 360)
+script = ExtResource("4_spawner")
+
+[node name="WolfPathfinder" type="Node" parent="." unique_id=687130538]
+script = ExtResource("5_path")
+
+[node name="Sheep" type="Area2D" parent="." unique_id=316778447]
+position = Vector2(1124, 563)
+collision_layer = 8
+collision_mask = 2
+script = ExtResource("2_sheep")
+
+[node name="Sprite2D" type="Sprite2D" parent="Sheep" unique_id=1561985786]
+texture = ExtResource("7_sheep_tex")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Sheep" unique_id=1152359066]
+shape = SubResource("Circle_Sheep")
+
+[node name="Fence" type="StaticBody2D" parent="." unique_id=404870394]
+pen_top_left = Vector2(952, 463)
+pen_bottom_right = Vector2(1248, 662)
+gap_y_start = 520.0
+gap_y_end = 580.0
+script = ExtResource("3_fence")
+
+[node name="Towers" type="Node2D" parent="." unique_id=325774531]
+
+[node name="TowerPicker" type="Node2D" parent="." unique_id=918273645]
+z_index = 15
+script = ExtResource("10_picker")
+
+[node name="TowerManagePicker" type="Node2D" parent="."]
+z_index = 16
+script = ExtResource("11_manage")
+
+[node name="UI" type="CanvasLayer" parent="." unique_id=1701201427]
+
+[node name="HUD" parent="UI" unique_id=392266401 instance=ExtResource("6_hud")]
+grow_horizontal = 2
+grow_vertical = 2

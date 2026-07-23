@@ -1,0 +1,30 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/towers/shock_tower.gd" id="1_shock"]
+[ext_resource type="Texture2D" path="res://assets/sprites/tower_shock.png" id="2_tex"]
+
+[sub_resource type="CircleShape2D" id="Circle_Detect"]
+radius = 120.0
+
+[sub_resource type="CircleShape2D" id="Circle_Body"]
+radius = 22.0
+
+[node name="ShockTower" type="Node2D"]
+script = ExtResource("1_shock")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("2_tex")
+
+[node name="DetectionArea" type="Area2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="DetectionArea"]
+shape = SubResource("Circle_Detect")
+
+[node name="CollisionBody" type="StaticBody2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="CollisionBody"]
+shape = SubResource("Circle_Body")
+
+[node name="ClickArea" type="Area2D" parent="."]
+
+[node name="AttackTimer" type="Timer" parent="."]
