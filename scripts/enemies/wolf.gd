@@ -23,6 +23,12 @@ var _nav_recalc_timer: int = 0
 var _last_target: Vector2 = Vector2.ZERO
 var _has_exited_pen: bool = false
 var _pen_gap_reached: bool = false
+## Sticky exit: once near the lip, only push outward — never rebuild inward lanes.
+var _exit_pushing_out: bool = false
+var _pen_exit_path: PackedVector2Array = PackedVector2Array()
+var _pen_exit_idx: int = 0
+var _pen_exit_gap_key: String = ""
+var _pen_exit_gap: Dictionary = {}
 var _stuck_timer: int = 0
 var _last_position: Vector2 = Vector2.ZERO
 var _health_bar: HealthBar = null
@@ -30,6 +36,16 @@ var _siege_timer: float = 0.0
 var _wander_timer: float = 0.0
 var _wander_offset: Vector2 = Vector2.ZERO
 var _portal_cd: float = 0.0
+var _burn_dps: float = 0.0
+var _burn_time_left: float = 0.0
+var _burn_tick_acc: float = 0.0
+var _lightning_stacks: int = 0
+var _poison_cloud_style: bool = false
+## AI director tactics: waypoints visited (in order) before resuming the hunt,
+## plus an optional one-shot goal override (cleared on arrival).
+var waypoint_queue: Array[Vector2] = []
+var _nav_goal_override_active: bool = false
+var _nav_goal_override: Vector2 = Vector2.ZERO
 
 @onready var animated_sprite: AnimatedSprite2D = $AnimatedSprite2D
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
@@ -95,14 +111,17 @@ func _update_animation() -> void:
 
 
 func _apply_body_radius(visual_scale: float) -> void:
+	## Keep collision compact so large sprites still fit fence gaps / tower lanes.
+	## Visual size can grow; physics radius stays nearly constant.
 	if collision_shape and collision_shape.shape is CircleShape2D:
 		var circle := collision_shape.shape as CircleShape2D
-		circle.radius = maxf(8.0, 14.0 * visual_scale)
+		circle.radius = clampf(6.5 + visual_scale * 2.0, 7.0, 8.5)
 
 func _physics_process(delta):
 	if state == WolfState.DEAD:
 		return
 	_portal_cd = maxf(_portal_cd - delta, 0.0)
+	_tick_burn(delta)
 	if GameManager.wolf_regen_per_sec > 0.0 and hp < max_hp:
 		hp = minf(max_hp, hp + GameManager.wolf_regen_per_sec * delta)
 		if _health_bar:
@@ -123,18 +142,27 @@ func _physics_process(delta):
 func _move_toward_sheep():
 	if not is_instance_valid(GameManager.sheep):
 		return
+	if _follow_tactic_waypoints():
+		return
+	if _follow_goal_override():
+		return
 	var sheep_pos := GameManager.sheep.global_position
 	var fence := _get_fence()
 	if fence and fence.contains_point(sheep_pos) and not fence.contains_point(global_position):
-		if not _pen_gap_reached:
-			_target_position = fence.get_pen_gap_position()
-			if global_position.distance_to(_target_position) < 36.0:
-				_pen_gap_reached = true
-				_nav_path.clear()
-				_nav_recalc_timer = 0
+		# Outside pen while sheep is inside: approach gap, then commit through it.
+		_pen_gap_reached = false
+		var gap := fence.get_nearest_gap_position(global_position)
+		var commit := fence.get_gap_commit_position(global_position)
+		if global_position.distance_to(gap) < 56.0:
+			# Prefer the interior commit point until we are actually inside.
+			_target_position = commit
 		else:
-			_target_position = sheep_pos
+			_target_position = gap
+	elif fence and fence.contains_point(global_position):
+		_pen_gap_reached = true
+		_target_position = sheep_pos
 	else:
+		_pen_gap_reached = false
 		_target_position = sheep_pos
 	_maybe_use_portal_goal()
 	_apply_wander_offset()
@@ -146,21 +174,133 @@ func _move_toward_cave():
 		return
 
 	var fence := _get_fence()
-	if fence and not _has_exited_pen:
-		_target_position = fence.get_pen_gap_position()
-		if global_position.distance_to(_target_position) < 32.0:
-			_has_exited_pen = true
-			_nav_path.clear()
-			_nav_recalc_timer = 0
-	else:
-		_target_position = cave.global_position
+	# Still inside: follow fixed exit corridor (or finish outward push).
+	if fence and fence.contains_point(global_position):
+		if _exit_pushing_out:
+			_push_out_of_pen(fence)
+			return
+		_ensure_pen_exit_path(fence)
+		_follow_pen_exit_path()
+		return
 
+	# Outside pen while carrying: never retarget gap (that caused outside orbiting).
+	_has_exited_pen = true
+	_exit_pushing_out = false
+	_clear_pen_exit_path()
+	_target_position = cave.global_position
 	_apply_navigation()
 
 
 func _get_fence() -> Fence:
 	var node := get_tree().get_first_node_in_group("fence")
 	return node as Fence if node is Fence else null
+
+
+func _ensure_pen_exit_path(fence: Fence) -> void:
+	if _exit_pushing_out:
+		return
+	var gap := fence.pick_exit_gap(global_position)
+	var key := _pen_exit_gap_key_for(gap)
+	if not _pen_exit_path.is_empty() and key == _pen_exit_gap_key:
+		return
+	_pen_exit_gap = gap
+	_pen_exit_path = fence.build_exit_path(global_position, gap)
+	_pen_exit_idx = 0
+	_pen_exit_gap_key = key
+	_nav_path.clear()
+	_nav_recalc_timer = 0
+
+
+func _pen_exit_gap_key_for(gap: Dictionary) -> String:
+	if gap.is_empty():
+		return ""
+	return "%s_%s_%s" % [gap.get("side", ""), gap.get("a", 0), gap.get("b", 0)]
+
+
+func _follow_pen_exit_path() -> void:
+	if _stunned:
+		velocity = Vector2.ZERO
+		return
+	if _pen_exit_path.is_empty():
+		var fence_empty := _get_fence()
+		if fence_empty:
+			_push_out_of_pen(fence_empty)
+		else:
+			velocity = Vector2.ZERO
+		return
+	const REACH := 14.0
+	# Last two waypoints are outside / clear — entering them locks outward push.
+	var outward_from := maxi(_pen_exit_path.size() - 2, 0)
+	while _pen_exit_idx < _pen_exit_path.size():
+		var wp := _pen_exit_path[_pen_exit_idx]
+		var dir := wp - global_position
+		if dir.length() < REACH:
+			if _pen_exit_idx >= outward_from:
+				_exit_pushing_out = true
+			_pen_exit_idx += 1
+			continue
+		velocity = dir.normalized() * speed
+		_track_stuck_progress_pen_exit()
+		return
+
+	# Path finished — force clear of the pen instead of rebuilding inward lanes
+	# (that rebuild is what caused wolves to orbit the gap).
+	var fence := _get_fence()
+	if fence:
+		_push_out_of_pen(fence)
+	else:
+		_has_exited_pen = true
+		_clear_pen_exit_path()
+
+
+func _push_out_of_pen(fence: Fence) -> void:
+	_exit_pushing_out = true
+	var gap: Dictionary = _pen_exit_gap
+	if gap.is_empty():
+		gap = fence.pick_exit_gap(global_position)
+		_pen_exit_gap = gap
+	var outside := fence.get_outside_for_gap(gap)
+	var clear := outside + (outside - fence.get_gap_lip(gap)).normalized() * 40.0
+	var to_clear := clear - global_position
+	if fence.contains_point(global_position):
+		# Soft push first; if still jammed on the lip, snap past the fence.
+		if to_clear.length_squared() > 1.0:
+			velocity = to_clear.normalized() * speed
+		_stuck_timer += 1
+		if _stuck_timer > 12 or global_position.distance_to(fence.get_gap_lip(gap)) < 18.0:
+			global_position = clear
+			velocity = Vector2.ZERO
+			_has_exited_pen = true
+			_exit_pushing_out = false
+			_stuck_timer = 0
+			_clear_pen_exit_path()
+		return
+	_has_exited_pen = true
+	_exit_pushing_out = false
+	_stuck_timer = 0
+	_clear_pen_exit_path()
+	velocity = Vector2.ZERO
+
+
+func _clear_pen_exit_path() -> void:
+	_pen_exit_path = PackedVector2Array()
+	_pen_exit_idx = 0
+	_pen_exit_gap_key = ""
+	_pen_exit_gap = {}
+
+
+func _track_stuck_progress_pen_exit() -> void:
+	if global_position.distance_squared_to(_last_position) < 4.0:
+		_stuck_timer += 1
+	else:
+		_stuck_timer = 0
+	_last_position = global_position
+	if _stuck_timer > 20:
+		_stuck_timer = 0
+		var fence := _get_fence()
+		if fence:
+			# Don't rebuild inward — eject through the locked gap.
+			_push_out_of_pen(fence)
 
 
 func _is_inside_pen() -> bool:
@@ -183,40 +323,56 @@ func _apply_navigation():
 	else:
 		_nav_recalc_timer -= 1
 		if _nav_recalc_timer <= 0:
-			_nav_recalc_timer = 60
-			# Check if we made progress - if stuck, recalculate
+			_nav_recalc_timer = 45
 			if _nav_index >= _nav_path.size() - 1:
 				need_recalc = true
-	
+
 	if need_recalc:
 		_nav_path = _pathfinder.find_nav_path(global_position, _target_position)
-		_nav_recalc_timer = 60
+		_nav_recalc_timer = 45
 		_nav_index = 0
 		_last_target = _target_position
 
 	if _nav_path.size() < 2:
-		if _is_inside_pen():
-			var fence := _get_fence()
-			if fence:
-				var exit_dir := (fence.get_pen_gap_position() - global_position).normalized()
-				velocity = exit_dir * speed
-				return
-		velocity = Vector2.ZERO
+		# No A* route — slide toward _target_position chosen by _move_toward_*.
+		var fallback := _target_position
+		var fence := _get_fence()
+		if fence and not fence.contains_point(global_position):
+			if state == WolfState.SEEKING_SHEEP:
+				fallback = fence.get_nearest_gap_position(global_position)
+			# Carrying outside: keep cave goal — do not pull back to gap.
+		var escape := (fallback - global_position)
+		if escape.length_squared() > 1.0:
+			velocity = escape.normalized() * speed
+		else:
+			velocity = Vector2.ZERO
 		_nav_recalc_timer = 0
+		_track_stuck_progress()
 		return
 
 	while _nav_index < _nav_path.size() - 1:
 		var next_point: Vector2 = _nav_path[_nav_index + 1]
 		var dir: Vector2 = next_point - global_position
-		if dir.length() < 8.0:
+		if dir.length() < 10.0:
 			_nav_index += 1
 		else:
 			velocity = dir.normalized() * speed
+			_track_stuck_progress()
 			return
 
-	var dir := (_target_position - global_position).normalized()
-	velocity = dir * speed
-
+	# Reached last waypoint — keep pressing the active goal (sheep / exit / cave).
+	var last_point: Vector2 = _nav_path[_nav_path.size() - 1]
+	var to_last := last_point - global_position
+	if to_last.length() > 6.0:
+		velocity = to_last.normalized() * speed
+	else:
+		var to_goal := _target_position - global_position
+		if to_goal.length() > 8.0:
+			velocity = to_goal.normalized() * speed
+		else:
+			velocity = Vector2.ZERO
+		_nav_path.clear()
+		_nav_recalc_timer = 0
 	_track_stuck_progress()
 
 
@@ -226,12 +382,40 @@ func _track_stuck_progress() -> void:
 	else:
 		_stuck_timer = 0
 	_last_position = global_position
-	if _stuck_timer > 20:
+	if _stuck_timer > 18:
 		_stuck_timer = 0
 		_nav_path.clear()
 		_nav_recalc_timer = 0
 		_pen_gap_reached = false
+		var fence := _get_fence()
+		# Carrying + outside: keep exit committed — nudge toward cave, never clear exit flag.
+		if state == WolfState.CARRYING_SHEEP:
+			if fence and fence.contains_point(global_position):
+				_push_out_of_pen(fence)
+				return
+			_has_exited_pen = true
+			_exit_pushing_out = false
+			var cave := get_tree().get_first_node_in_group("cave")
+			if cave:
+				var to_cave := cave.global_position - global_position
+				if to_cave.length_squared() > 1.0:
+					global_position += to_cave.normalized() * 16.0
+			return
 		_has_exited_pen = false
+		_exit_pushing_out = false
+		if fence and fence.contains_point(global_position):
+			var to_goal := _target_position - global_position
+			if to_goal.length_squared() > 1.0:
+				global_position += to_goal.normalized() * 12.0
+				return
+		if fence:
+			var gap_pos := fence.get_nearest_gap_position(global_position)
+			var along := (gap_pos - global_position)
+			if along.length_squared() > 1.0:
+				var side := Vector2(-along.y, along.x).normalized()
+				if randf() < 0.5:
+					side = -side
+				global_position += side * 12.0
 
 func _apply_wander_offset() -> void:
 	if not GameManager.wolf_wander or state == WolfState.CARRYING_SHEEP:
@@ -270,6 +454,56 @@ func _maybe_use_portal_goal() -> void:
 				found = true
 	if found:
 		_target_position = best_entrance
+
+
+## AI director hook: ordered flanking waypoints, then normal hunt resumes.
+func set_tactic_waypoints(points: Array) -> void:
+	waypoint_queue.clear()
+	for p in points:
+		if p is Vector2:
+			waypoint_queue.append(p)
+	if not waypoint_queue.is_empty():
+		_nav_path.clear()
+		_nav_recalc_timer = 0
+
+
+## AI director hook: one-shot navigation goal (cleared on arrival).
+func set_nav_goal_override(goal: Vector2) -> void:
+	_nav_goal_override = goal
+	_nav_goal_override_active = true
+	_nav_path.clear()
+	_nav_recalc_timer = 0
+
+
+func clear_nav_goal_override() -> void:
+	_nav_goal_override_active = false
+
+
+func _follow_tactic_waypoints() -> bool:
+	while not waypoint_queue.is_empty() and global_position.distance_to(waypoint_queue[0]) < 48.0:
+		waypoint_queue.pop_front()
+		_nav_path.clear()
+		_nav_recalc_timer = 0
+	if waypoint_queue.is_empty():
+		return false
+	# Once inside the pen, forget detours — go for the sheep.
+	if _is_inside_pen():
+		waypoint_queue.clear()
+		return false
+	_target_position = waypoint_queue[0]
+	_apply_navigation()
+	return true
+
+
+func _follow_goal_override() -> bool:
+	if not _nav_goal_override_active:
+		return false
+	if global_position.distance_to(_nav_goal_override) < 40.0 or _is_inside_pen():
+		_nav_goal_override_active = false
+		return false
+	_target_position = _nav_goal_override
+	_apply_navigation()
+	return true
 
 
 func get_nav_goal() -> Vector2:
@@ -360,7 +594,7 @@ func slow(amount: float, duration: float):
 	add_child(timer)
 	timer.start()
 
-func take_damage(amount: float):
+func take_damage(amount: float, style: String = "normal"):
 	if not is_instance_valid(self) or state == WolfState.DEAD:
 		return
 	amount *= GameManager.wolf_damage_taken_mult
@@ -368,11 +602,62 @@ func take_damage(amount: float):
 	flash_red()
 	if _health_bar:
 		_health_bar.set_ratio(hp / maxf(max_hp, 1.0))
-	var parent := get_tree().current_scene
-	DamageNumber.spawn(parent, global_position, amount, amount >= 20.0)
+		_health_bar.visible = true
 	SFX.hit()
-	if hp <= 0:
+	# 「斩」only when this hit is burn damage AND it finishes the wolf.
+	# Applying burn / ticking DoT without a kill must not show it.
+	if hp <= 0.0:
+		if style == "burn":
+			var parent := get_tree().current_scene
+			DamageNumber.spawn(parent, global_position, amount, "execute")
 		die()
+
+
+func apply_poison_percent_hit() -> void:
+	## 10% of current HP.
+	var dmg := maxf(1.0, floorf(hp * Data.POISON_CURRENT_HP_PCT))
+	take_damage(dmg, "poison")
+
+
+func apply_burn_hit(dot_dps: float = -1.0, duration: float = -1.0, source_tier: int = 0) -> void:
+	## On-hit: 15% missing HP as burn damage (斩 only if this kills), then refresh DoT.
+	var missing := maxf(0.0, max_hp - hp)
+	var execute_dmg := maxf(1.0, floorf(missing * Data.BURN_EXECUTE_MISSING_PCT))
+	if execute_dmg > 0.0 and missing > 0.0:
+		take_damage(execute_dmg, "burn")
+		if state == WolfState.DEAD:
+			return
+	var dps := dot_dps if dot_dps > 0.0 else Data.BURN_DOT_DPS
+	var dur := duration if duration > 0.0 else Data.burn_dot_duration_for_tier(source_tier)
+	_burn_dps = maxf(_burn_dps, dps)
+	_burn_time_left = maxf(_burn_time_left, dur)
+	VFXManager.spawn(get_tree().current_scene, global_position, "fire_hit", 0.55)
+
+
+func apply_lightning_stack(stun_duration: float = -1.0) -> void:
+	_lightning_stacks += 1
+	if _lightning_stacks >= Data.LIGHTNING_STACKS_TO_STUN:
+		_lightning_stacks = 0
+		var dur := stun_duration if stun_duration > 0.0 else Data.LIGHTNING_STUN_DURATION
+		stun(dur)
+	else:
+		VFXManager.spawn(get_tree().current_scene, global_position, "lightning", 0.35)
+
+
+func _tick_burn(delta: float) -> void:
+	if _burn_time_left <= 0.0 or _burn_dps <= 0.0:
+		return
+	_burn_time_left -= delta
+	_burn_tick_acc += delta
+	while _burn_tick_acc >= 1.0:
+		_burn_tick_acc -= 1.0
+		take_damage(_burn_dps, "burn")
+		if state == WolfState.DEAD:
+			return
+	if _burn_time_left <= 0.0:
+		_burn_dps = 0.0
+		_burn_tick_acc = 0.0
+
 
 func flash_red() -> void:
 	var t := create_tween()
@@ -422,6 +707,8 @@ func grab_sheep():
 	state = WolfState.CARRYING_SHEEP
 	_has_exited_pen = false
 	_pen_gap_reached = false
+	_exit_pushing_out = false
+	_clear_pen_exit_path()
 	_nav_path.clear()
 	_nav_recalc_timer = 0
 	GameManager.grab_sheep(self)

@@ -4,7 +4,7 @@ class_name CannonTower
 
 func fire():
 	SFX.shoot()
-	VFXManager.spawn(get_tree().current_scene, global_position, "muzzle_flash", 0.85 if not is_apex else 1.1)
+	VFXManager.spawn(get_tree().current_scene, global_position, "muzzle_flash", 1.15 if not is_apex else 1.35)
 	var cannonball := _create_cannonball()
 	cannonball.global_position = global_position
 	cannonball.target = current_target
@@ -32,6 +32,9 @@ func _apply_cannon_effects(cannonball: Node) -> void:
 			var bonus: float = Data.TOWERS["cannon"]["element_upgrades"]["explosive"]["splash_bonus"]
 			cannonball.splash_radius *= bonus * apex_mult
 			cannonball.impact_vfx = "explosion"
+			cannonball.damage_style = "fire"
+			cannonball._trail_vfx = "fire_hit"
+			cannonball._trail_scale = 0.28
 		"poison":
 			cannonball.create_cloud = true
 			var p := Data.TOWERS["cannon"]["element_upgrades"]["poison"]
@@ -39,12 +42,29 @@ func _apply_cannon_effects(cannonball: Node) -> void:
 			cannonball.cloud_duration = p["cloud_duration"]
 			cannonball.cloud_radius = p["cloud_radius"]
 			cannonball.impact_vfx = "poison_cloud"
+			cannonball.apply_poison_pct = true
+			cannonball.damage_style = "poison"
+			cannonball._trail_vfx = "poison_cloud"
+			cannonball._trail_scale = 0.26
 		"shock":
 			var shock_cfg: Dictionary = Data.TOWERS["cannon"]["element_upgrades"]["shock"]
-			var chance := float(shock_cfg.get("stun_chance", 0.28)) * (1.15 if is_apex else 1.0)
-			cannonball.stun_chance = minf(chance, 0.35)
 			cannonball.stun_duration = float(shock_cfg.get("stun_duration", 0.45)) * apex_mult
+			cannonball.stun_chance = 0.0
+			cannonball.apply_lightning_stack = true
 			cannonball.impact_vfx = "shock"
+			cannonball.damage_style = "lightning"
+			cannonball._trail_vfx = "shock"
+			cannonball._trail_scale = 0.28
+	if attack_mode == "gas":
+		cannonball.apply_poison_pct = true
+		cannonball.damage_style = "poison"
+		if element_key != "poison":
+			cannonball._trail_vfx = "poison_cloud"
+			cannonball._trail_scale = 0.26
+	elif attack_mode == "grenade" and element_key != "explosive":
+		cannonball._trail_vfx = "fire_hit"
+		cannonball._trail_scale = 0.28
+		cannonball.damage_style = "fire"
 
 
 func _create_cannonball() -> Node2D:
@@ -53,29 +73,41 @@ func _create_cannonball() -> Node2D:
 	ball.collision_layer = 0
 	ball.collision_mask = 2
 	var spr := Sprite2D.new()
+	spr.z_index = 8
 	var proj_path := Data.get_projectile_path_for_tower(self)
+	var scale_v := 0.78
+	var col_r := 9.0
+	if attack_mode == "grenade":
+		scale_v = 0.85
+		col_r = 10.0
+	elif attack_mode == "gas":
+		scale_v = 0.82
+		col_r = 9.5
+	elif stat_path == "damage":
+		scale_v = 0.88
+		col_r = 10.5
+	elif stat_path == "speed":
+		scale_v = 0.68
+		col_r = 8.0
+	elif stat_path == "range":
+		scale_v = 0.78
+		col_r = 9.0
+	if is_apex:
+		scale_v *= 1.10
+		col_r *= 1.05
 	if proj_path != "" and ResourceLoader.exists(proj_path):
 		spr.texture = load(proj_path)
-		spr.scale = Vector2(0.65, 0.65)
-		if attack_mode == "grenade":
-			spr.scale = Vector2(0.7, 0.7)
-		elif attack_mode == "gas":
-			spr.scale = Vector2(0.75, 0.75)
-		elif stat_path == "damage":
-			spr.scale = Vector2(0.85, 0.85)
-		elif stat_path == "speed":
-			spr.scale = Vector2(0.55, 0.55)
-		if is_apex:
-			spr.scale *= 1.2
+		spr.scale = Vector2(scale_v, scale_v)
 	elif ResourceLoader.exists("res://assets/sprites/cannonball.png"):
 		spr.texture = load("res://assets/sprites/cannonball.png")
-		if is_apex:
-			spr.scale = Vector2(1.2, 1.2)
+		spr.scale = Vector2(scale_v, scale_v)
 	ball.add_child(spr)
 	var col := CollisionShape2D.new()
 	col.shape = CircleShape2D.new()
-	col.shape.radius = 6
+	col.shape.radius = col_r
 	ball.add_child(col)
 	ball.set_script(load("res://scripts/towers/cannonball.gd"))
+	ball._trail_vfx = "cannon_trail"
+	ball._trail_scale = 0.32
 	ball.body_entered.connect(ball._on_body_entered)
 	return ball

@@ -66,8 +66,7 @@ shape = SubResource("Circle_Sheep")
 [node name="Fence" type="StaticBody2D" parent="." unique_id=404870394]
 pen_top_left = Vector2(952, 463)
 pen_bottom_right = Vector2(1248, 662)
-gap_y_start = 520.0
-gap_y_end = 580.0
+build_keepout_margin = 36.0
 script = ExtResource("3_fence")
 
 [node name="Towers" type="Node2D" parent="." unique_id=325774531]

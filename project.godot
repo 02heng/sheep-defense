@@ -17,16 +17,15 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 config/name="SheepDefense"
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
-config/icon="res://assets/sprites/icon.svg"
+config/icon="res://assets/sprites/icon.png"
 
 [autoload]
 
-GameManager="*res://scripts/autoload/GameManager.gd"
 Data="*res://scripts/autoload/Data.gd"
 AudioManager="*res://scripts/autoload/AudioManager.gd"
-MCPScreenshot="*res://addons/godot_mcp/mcp_screenshot_service.gd"
-MCPInputService="*res://addons/godot_mcp/mcp_input_service.gd"
-MCPGameInspector="*res://addons/godot_mcp/mcp_game_inspector_service.gd"
+AiEventDirector="*res://scripts/autoload/AiEventDirector.gd"
+GameManager="*res://scripts/autoload/GameManager.gd"
+AiEnemyDirector="*res://scripts/autoload/AiEnemyDirector.gd"
 
 [display]
 

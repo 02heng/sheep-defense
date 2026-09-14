@@ -4,7 +4,7 @@ extends Node
 const TOWERS := {
 	"arrow": {
 		"name": "Arrow Tower",
-		"cost": 30,
+		"cost": 15,
 		"stats": {
 			"damage": 8.0,
 			"attack_speed": 1.5,
@@ -49,7 +49,7 @@ const TOWERS := {
 	},
 	"cannon": {
 		"name": "Cannon Tower",
-		"cost": 60,
+		"cost": 30,
 		"stats": {
 			"damage": 25.0,
 			"attack_speed": 0.5,
@@ -82,8 +82,8 @@ const TOWERS := {
 			"shock": {
 				"name": "Shock Shells",
 				"cost": 55,
-				"description": "Chance to briefly paralyze on hit",
-				"stun_chance": 0.28,
+				"description": "Electric hits stack; stun at 15 stacks",
+				"stun_chance": 0.0,
 				"stun_duration": 0.45,
 				"levels": [1.0, 1.5, 2.0],
 			},
@@ -93,9 +93,9 @@ const TOWERS := {
 	},
 	"shock": {
 		"name": "Shock Tower",
-		"cost": 50,
+		"cost": 25,
 		"stats": {
-			"damage": 12.0,
+			"damage": 10.0,
 			"attack_speed": 0.8,
 			"attack_range": 120.0,
 		},
@@ -108,8 +108,8 @@ const TOWERS := {
 			"stun": {
 				"name": "Paralysis Pulse",
 				"cost": 45,
-				"description": "Shockwave has a good chance to briefly paralyze",
-				"stun_chance": 0.28,
+				"description": "Electric hits stack; stun at 15 stacks",
+				"stun_chance": 0.0,
 				"stun_duration": 0.45,
 				"levels": [1.0, 1.5, 2.0],
 			},
@@ -142,7 +142,7 @@ const WOLVES := {
 			"hp": 20.0,
 			"speed": 120.0,
 			"damage": 0.0,
-			"gold_yield": 10,
+			"gold_yield": 3,
 		},
 		"visual_scale": 0.50,
 		"color": Color(0.5, 0.5, 0.5),
@@ -153,7 +153,7 @@ const WOLVES := {
 			"hp": 50.0,
 			"speed": 90.0,
 			"damage": 0.0,
-			"gold_yield": 20,
+			"gold_yield": 6,
 		},
 		"visual_scale": 0.54,
 		"color": Color(0.6, 0.3, 0.1),
@@ -164,7 +164,7 @@ const WOLVES := {
 			"hp": 120.0,
 			"speed": 60.0,
 			"damage": 0.0,
-			"gold_yield": 35,
+			"gold_yield": 10,
 		},
 		"visual_scale": 0.58,
 		"color": Color(0.3, 0.2, 0.2),
@@ -175,7 +175,7 @@ const WOLVES := {
 			"hp": 300.0,
 			"speed": 75.0,
 			"damage": 0.0,
-			"gold_yield": 100,
+			"gold_yield": 28,
 		},
 		"visual_scale": 0.62,
 		"color": Color(0.8, 0.1, 0.1),
@@ -255,13 +255,64 @@ func get_tower_max_hp(tower: Node) -> float:
 	return base * (1.0 + 0.25 * float(tier))
 
 
-const STARTING_GOLD := 100
-const ATTRIBUTE_UPGRADE_COST := 30
-const TIER1_UPGRADE_COST := 35
-const TIER2_UPGRADE_COST := 50
-const TIER3_UPGRADE_COST := 75
+const STARTING_GOLD := 200
+const ATTRIBUTE_UPGRADE_COST := 100
+const TIER1_UPGRADE_COST := 200
+const TIER2_UPGRADE_COST := 320
+const TIER3_UPGRADE_COST := 480
 const WOLF_HP_EXP_BASE := 1.18
-const WOLF_GOLD_EXP_BASE := 1.15
+const WOLF_GOLD_EXP_BASE := 1.06
+
+## Spec path (panel-only specialization after T1)
+const SPEC_MAX_LEVEL := 5
+const SPEC_DAMAGE_MULT := 1.18
+const SPEC_ASPD_MULT := 1.12
+const SPEC_UPGRADE_COSTS := [320, 440, 560, 700, 860]
+const SPEC_ROMAN := ["I", "II", "III", "IV", "V"]
+
+## Combat status / damage panel (2026-07-24 overhaul)
+const POISON_CURRENT_HP_PCT := 0.10
+const BURN_EXECUTE_MISSING_PCT := 0.15
+const BURN_DOT_DPS := 4.0
+const BURN_DOT_DURATION_BASE := 3.0
+const BURN_DOT_DURATION_PER_TIER := 1.5
+const LIGHTNING_STACKS_TO_STUN := 15
+const LIGHTNING_STUN_DURATION := 0.45
+const DAMAGE_UPLIFT_CC := 1.20
+const DAMAGE_UPLIFT_NON_CC := 1.45
+
+const CC_ELEMENTS := {
+	"ice": true,
+	"stun": true,
+	"shock": true,
+	"slow": true,
+}
+
+
+static func is_cc_element(element_key: String) -> bool:
+	return CC_ELEMENTS.has(element_key)
+
+
+func damage_uplift_for_element(element_key: String) -> float:
+	if element_key.is_empty():
+		return DAMAGE_UPLIFT_NON_CC
+	if is_cc_element(element_key):
+		return DAMAGE_UPLIFT_CC
+	return DAMAGE_UPLIFT_NON_CC
+
+
+func burn_dot_duration_for_tier(tier: int) -> float:
+	return BURN_DOT_DURATION_BASE + BURN_DOT_DURATION_PER_TIER * float(maxi(tier, 0))
+
+
+func wave_spawn_interval(wave: int) -> float:
+	## Seconds until the next auto wave after `wave` has started.
+	return maxf(3.0, 10.0 - float(maxi(wave - 1, 0)) * 0.35)
+
+
+func wave_clear_stipend(wave: int) -> int:
+	## Lean clear reward; grows slowly so endless doesn't flood gold.
+	return 20 + maxi(wave, 0)
 
 ## Arrow-line evolution defs (tower_type -> display / combat profile).
 const TOWER_DEFS := {
@@ -463,7 +514,10 @@ func get_tower_texture_path_for_tower(tower: Node) -> String:
 	var element_key: String = str(tower.get("element_key"))
 	var stat_key := get_stat_file_key(str(tower.get("stat_path")))
 	var morph_key := get_morph_file_key(attack_mode)
+	var spec_level: int = int(tower.get("spec_level")) if "spec_level" in tower else 0
 	var candidates: Array[String] = []
+	if spec_level > 0 and base_line != "":
+		candidates.append("res://assets/sprites/tower_%s_spec_%d.png" % [base_line, spec_level])
 	if morph_key != "" and element_key != "":
 		candidates.append("res://assets/sprites/tower_%s_%s.png" % [morph_key, element_key])
 	if morph_key != "":
@@ -590,7 +644,45 @@ func get_hit_vfx_for_tower(tower: Node) -> String:
 func get_tower_def(type_id: String) -> Dictionary:
 	if TOWER_DEFS.has(type_id):
 		return TOWER_DEFS[type_id]
+	# Synthesize specialization tower defs: arrow_spec_3, cannon_spec_1, ...
+	if "_spec_" in type_id:
+		var parts := type_id.split("_spec_")
+		if parts.size() == 2 and parts[0] in ["arrow", "cannon", "shock"]:
+			var level := int(parts[1])
+			if level >= 1 and level <= SPEC_MAX_LEVEL:
+				var mode_map := {"arrow": "arrow", "cannon": "cannon", "shock": "pulse"}
+				var roman: String = SPEC_ROMAN[level - 1]
+				return {
+					"name": "%s专精·%s" % [_spec_line_name(parts[0]), roman],
+					"sprite": "res://assets/sprites/tower_%s_spec_%d.png" % [parts[0], level],
+					"attack_mode": mode_map[parts[0]],
+					"stat_mods": {},
+				}
 	return {}
+
+
+func _spec_line_name(base_line: String) -> String:
+	match base_line:
+		"arrow":
+			return "箭塔"
+		"cannon":
+			return "炮塔"
+		"shock":
+			return "波动塔"
+		_:
+			return base_line
+
+
+func get_spec_upgrade_cost(level: int) -> int:
+	if level < 1 or level > SPEC_UPGRADE_COSTS.size():
+		return TIER2_UPGRADE_COST
+	return int(SPEC_UPGRADE_COSTS[level - 1])
+
+
+func get_spec_roman(level: int) -> String:
+	if level < 1 or level > SPEC_ROMAN.size():
+		return str(level)
+	return str(SPEC_ROMAN[level - 1])
 
 
 func get_tower_sprite_path(type_id: String) -> String:
@@ -625,6 +717,9 @@ func get_visual_type_for_tower(tower: Node) -> String:
 	var attack_mode: String = str(tower.get("attack_mode"))
 	var base_line: String = str(tower.get("base_line"))
 	var stat_path: String = str(tower.get("stat_path"))
+	var spec_level: int = int(tower.get("spec_level")) if "spec_level" in tower else 0
+	if spec_level > 0:
+		return "%s_spec_%d" % [base_line, spec_level]
 	match attack_mode:
 		"thorn":
 			return "thorn"
@@ -665,6 +760,23 @@ func get_evolution_options(tower: Node) -> Array[Dictionary]:
 	var element_key: String = str(tower.get("element_key"))
 	var attack_mode: String = str(tower.get("attack_mode"))
 	var tower_type: String = str(tower.get("tower_type"))
+	var spec_level: int = int(tower.get("spec_level")) if "spec_level" in tower else 0
+
+	# Locked onto specialization: only next panel level (no element / morph).
+	if spec_level > 0:
+		if spec_level < SPEC_MAX_LEVEL:
+			var nxt := spec_level + 1
+			var preview := "%s_spec_%d" % [base_line, nxt]
+			options.append(_evo_opt(
+				base_line,
+				"spec:%d" % nxt,
+				"专精·%s" % get_spec_roman(nxt),
+				get_spec_upgrade_cost(nxt),
+				preview,
+				"攻速与攻击提升，无法附魔"
+			))
+		return options
+
 	match base_line:
 		"arrow":
 			if tier == 0:
@@ -677,6 +789,7 @@ func get_evolution_options(tower: Node) -> Array[Dictionary]:
 				options.append(_evo_opt(base_line, "element:fire", "火箭", TIER2_UPGRADE_COST, "arrow", "点燃 DoT", "fire"))
 				options.append(_evo_opt(base_line, "element:ice", "冰箭", TIER2_UPGRADE_COST, "arrow", "减速，概率冰冻", "ice"))
 				options.append(_evo_opt(base_line, "element:lightning", "雷箭", TIER2_UPGRADE_COST, "arrow", "连锁", "lightning"))
+				options.append(_evo_opt(base_line, "spec:1", "专精强化", get_spec_upgrade_cost(1), "arrow_spec_1", "只加攻速与攻击，锁死无法附魔"))
 			elif tier == 2:
 				_append_tier3_options(options, base_line, tower_type, element_key, attack_mode, ["thorn", "catapult"], ["fire", "ice", "lightning"])
 		"cannon":
@@ -689,7 +802,8 @@ func get_evolution_options(tower: Node) -> Array[Dictionary]:
 				options.append(_evo_opt(base_line, "morph:gas", "毒气炮", TIER2_UPGRADE_COST, "gas_cannon", "毒云残留"))
 				options.append(_evo_opt(base_line, "element:explosive", "爆破弹", TIER2_UPGRADE_COST, "cannon", "爆炸增强", "explosive"))
 				options.append(_evo_opt(base_line, "element:poison", "毒弹", TIER2_UPGRADE_COST, "cannon", "毒云", "poison"))
-				options.append(_evo_opt(base_line, "element:shock", "震弹", TIER2_UPGRADE_COST, "cannon", "概率短麻痹", "shock"))
+				options.append(_evo_opt(base_line, "element:shock", "震弹", TIER2_UPGRADE_COST, "cannon", "雷击叠层麻痹", "shock"))
+				options.append(_evo_opt(base_line, "spec:1", "专精强化", get_spec_upgrade_cost(1), "cannon_spec_1", "只加攻速与攻击，锁死无法附魔"))
 			elif tier == 2:
 				_append_tier3_options(options, base_line, tower_type, element_key, attack_mode, ["grenade", "gas"], ["explosive", "poison", "shock"])
 		"shock":
@@ -700,9 +814,10 @@ func get_evolution_options(tower: Node) -> Array[Dictionary]:
 			elif tier == 1:
 				options.append(_evo_opt(base_line, "morph:chain", "链电塔", TIER2_UPGRADE_COST, "chain_shock", "弹跳连锁"))
 				options.append(_evo_opt(base_line, "morph:stasis", "静滞塔", TIER2_UPGRADE_COST, "stasis", "强减速圈"))
-				options.append(_evo_opt(base_line, "element:stun", "麻痹脉冲", TIER2_UPGRADE_COST, "shock", "概率短麻痹", "stun"))
+				options.append(_evo_opt(base_line, "element:stun", "麻痹脉冲", TIER2_UPGRADE_COST, "shock", "雷击叠层麻痹", "stun"))
 				options.append(_evo_opt(base_line, "element:slow", "霜冻脉冲", TIER2_UPGRADE_COST, "shock", "减速", "slow"))
 				options.append(_evo_opt(base_line, "element:burn", "等离子脉冲", TIER2_UPGRADE_COST, "shock", "灼烧", "burn"))
+				options.append(_evo_opt(base_line, "spec:1", "专精强化", get_spec_upgrade_cost(1), "shock_spec_1", "只加攻速与攻击，锁死无法附魔"))
 			elif tier == 2:
 				_append_tier3_options(options, base_line, tower_type, element_key, attack_mode, ["chain", "stasis"], ["stun", "slow", "burn"])
 	return options
@@ -722,6 +837,13 @@ func _evo_opt(base_line: String, id: String, label: String, cost: int, preview_t
 	var sprite_path := get_tower_sprite_path(preview_type)
 	if element != "":
 		sprite_path = get_upgrade_sprite_path(base_line, element)
+	# Spec preview sprites: tower_arrow_spec_1.png etc.
+	if preview_type.contains("_spec_"):
+		var spec_path := "res://assets/sprites/tower_%s.png" % preview_type
+		if ResourceLoader.exists(spec_path):
+			sprite_path = spec_path
+		else:
+			sprite_path = "res://assets/sprites/tower_%s.png" % base_line
 	return {
 		"id": id,
 		"label": label,
@@ -767,6 +889,8 @@ func resolve_evolution(tower: Node, option_id: String) -> Dictionary:
 	elif option_id.begins_with("morph:"):
 		if tower.tier != 1:
 			return result
+		if int(tower.get("spec_level")) > 0:
+			return result
 		cost = TIER2_UPGRADE_COST
 		new_tier = 2
 		var morph := option_id.substr(6)
@@ -781,6 +905,8 @@ func resolve_evolution(tower: Node, option_id: String) -> Dictionary:
 		attack_mode = morph_map[base_line][morph][1]
 		label = morph_map[base_line][morph][2]
 	elif option_id.begins_with("element:"):
+		if int(tower.get("spec_level")) > 0:
+			return result
 		var ek := option_id.substr(8)
 		var valid := {
 			"arrow": ["fire", "ice", "lightning"],
@@ -813,6 +939,8 @@ func resolve_evolution(tower: Node, option_id: String) -> Dictionary:
 	elif option_id == "apex":
 		if tower.tier != 2:
 			return result
+		if int(tower.get("spec_level")) > 0:
+			return result
 		if str(tower.element_key) == "" and tower.attack_mode == default_mode:
 			return result
 		cost = TIER3_UPGRADE_COST
@@ -820,6 +948,36 @@ func resolve_evolution(tower: Node, option_id: String) -> Dictionary:
 		apex = true
 		new_type = str(tower.tower_type) + "_apex"
 		label = "顶级·" + get_display_name(tower.tower_type)
+	elif option_id.begins_with("spec:"):
+		var level := int(option_id.substr(5))
+		if level < 1 or level > SPEC_MAX_LEVEL:
+			return result
+		var cur_spec: int = int(tower.get("spec_level")) if "spec_level" in tower else 0
+		if level == 1:
+			if tower.tier != 1 or cur_spec != 0:
+				return result
+		elif cur_spec != level - 1:
+			return result
+		cost = get_spec_upgrade_cost(level)
+		new_tier = maxi(2, tower.tier)
+		stat_path = tower.stat_path
+		attack_mode = default_mode
+		element_key = ""
+		apex = false
+		new_type = "%s_spec_%d" % [base_line, level]
+		label = "%s专精·%s" % [_spec_line_name(base_line), get_spec_roman(level)]
+		return {
+			"ok": true,
+			"cost": cost,
+			"new_type": new_type,
+			"tier": new_tier,
+			"stat_path": stat_path,
+			"attack_mode": attack_mode,
+			"element_key": element_key,
+			"apex": apex,
+			"spec_level": level,
+			"label": label,
+		}
 	else:
 		return result
 
@@ -832,6 +990,7 @@ func resolve_evolution(tower: Node, option_id: String) -> Dictionary:
 		"attack_mode": attack_mode,
 		"element_key": element_key,
 		"apex": apex,
+		"spec_level": int(tower.get("spec_level")) if "spec_level" in tower else 0,
 		"label": label,
 	}
 

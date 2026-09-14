@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/enemies/wolf.gd" id="1_wolf"]
 
 [sub_resource type="CircleShape2D" id="Circle_WolfCol"]
-radius = 14.0
+radius = 8.0
 
 [sub_resource type="CircleShape2D" id="Circle_Detect"]
 radius = 32.0

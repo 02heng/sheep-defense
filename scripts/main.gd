@@ -63,10 +63,12 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
+		var world_pos := _event_to_world_pos(event)
 		if tower_manage_picker.is_active():
-			tower_manage_picker.update_hover(_event_to_world_pos(event))
+			tower_manage_picker.update_hover(world_pos)
 		elif tower_picker.is_active() and not tower_picker.is_position_locked():
-			tower_picker.update_preview(_event_to_world_pos(event))
+			tower_picker.update_preview(world_pos)
+		_update_cursor(world_pos)
 	if event is InputEventMouseButton and event.pressed:
 		var click_pos := _event_to_world_pos(event)
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -262,8 +264,32 @@ func _is_over_interactive_ui() -> bool:
 			return true
 		if control.name == "GameOverPanel" and control.visible:
 			return true
+		if control.name == "PausePanel" and control.visible:
+			return true
+		if control.name == "EventInfoPanel" and control.visible:
+			return true
 		control = control.get_parent()
 	return false
+
+
+func _update_cursor(world_pos: Vector2) -> void:
+	# UI buttons use Control.mouse_default_cursor_shape; leave them alone.
+	if _is_over_interactive_ui():
+		return
+	var hand := false
+	if _relocating_tower and is_instance_valid(_relocating_tower):
+		hand = true
+	elif tower_manage_picker.is_active() and tower_manage_picker.pick_action_at(world_pos) != "":
+		hand = true
+	elif tower_picker.is_active() and tower_picker.is_position_locked() and tower_picker.pick_type_at(world_pos) != "":
+		hand = true
+	elif _get_rebuild_marker_at(world_pos) != null:
+		hand = true
+	elif _get_tower_at(world_pos) != null:
+		hand = true
+	DisplayServer.cursor_set_shape(
+		DisplayServer.CURSOR_POINTING_HAND if hand else DisplayServer.CURSOR_ARROW
+	)
 
 
 func _get_tower_at(pos: Vector2) -> TowerBase:
@@ -303,10 +329,15 @@ func _on_wave_modifiers_changed(effect: Dictionary) -> void:
 func _apply_background(path: String) -> void:
 	if grass_bg == null:
 		return
-	var use_path := path if ResourceLoader.exists(path) else DEFAULT_BG
+	# Endless wave 100+ locks to one fixed endgame background (no per-event art).
+	var endgame := GameManager.game_mode == GameManager.GameMode.ENDLESS \
+		and (GameManager.current_wave >= GameManager.ENDLESS_PREP_START_WAVE or GameManager.is_combat_prep())
+	var use_path := GameManager.ENDLESS_PREP_BG if endgame else path
+	if not ResourceLoader.exists(use_path):
+		use_path = DEFAULT_BG
 	if ResourceLoader.exists(use_path):
 		grass_bg.texture = load(use_path)
-	grass_bg.modulate = _bg_tint_for_event(GameManager.current_event)
+	grass_bg.modulate = Color.WHITE if endgame else _bg_tint_for_event(GameManager.current_event)
 
 
 func _bg_tint_for_event(kind: WaveEvents.Kind) -> Color:
@@ -429,8 +460,13 @@ func _rebuild_from_marker(marker: RebuildMarker) -> void:
 	tower.attack_mode = str(snap.get("attack_mode", tower.attack_mode))
 	tower.element_key = str(snap.get("element_key", ""))
 	tower.is_apex = bool(snap.get("is_apex", false))
+	tower.spec_level = int(snap.get("spec_level", 0))
 	tower.invested_gold = int(snap.get("invested_gold", 0))
 	tower._apply_def_stat_mods(tower.tower_type)
+	if tower.spec_level > 0:
+		tower.damage *= pow(Data.SPEC_DAMAGE_MULT, float(tower.spec_level))
+		tower.attack_speed *= pow(Data.SPEC_ASPD_MULT, float(tower.spec_level))
+		tower.attack_speed = maxf(tower.attack_speed, 0.25)
 	tower._refresh_tower_visual()
 	tower.deploy()
 	tower.turret_clicked.connect(_on_tower_clicked)
@@ -450,6 +486,8 @@ func _check_physics_placement(pos: Vector2) -> bool:
 func _validate_tower_placement(pos: Vector2, ignore_tower: TowerBase = null) -> Dictionary:
 	if _is_in_spawn_keepout(pos):
 		return {"valid": false, "reason": "出生点附近不能建造，请远离洞穴"}
+	if fence and fence.is_in_build_keepout(pos):
+		return {"valid": false, "reason": "羊圈周围不能建造，请离开围栏区域"}
 	if not _check_physics_placement(pos):
 		return {"valid": false, "reason": "此处不能建造，请移到开阔草地（远离围栏）"}
 	if not _is_spacing_valid_excluding(pos, ignore_tower):

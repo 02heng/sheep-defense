@@ -20,6 +20,14 @@ static func apply(root: Control) -> void:
 	if _theme == null:
 		_theme = _build_theme()
 	root.theme = _theme
+	_apply_hand_cursor(root)
+
+
+static func _apply_hand_cursor(node: Node) -> void:
+	if node is BaseButton:
+		(node as BaseButton).mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for child in node.get_children():
+		_apply_hand_cursor(child)
 
 
 static func _build_theme() -> Theme:

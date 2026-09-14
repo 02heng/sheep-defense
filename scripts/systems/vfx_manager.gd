@@ -6,10 +6,56 @@ class_name VFXManager
 
 const VFX_DIR := "res://assets/sprites/vfx/"
 const GLOBAL_SCALE := 0.45
+const MAX_LIVE_FX := 42
+const MAX_TRAIL_FX := 22
+
+static var _live_fx: int = 0
+
+const TRAIL_TYPES := {
+	"arrow_trail": true,
+	"arrow_trail_fast": true,
+	"cannon_trail": true,
+	"catapult_dust": true,
+	"muzzle_flash": true,
+}
+
+
+## Late-game LOD: denser combat → fewer / rarer trails.
+static func trail_policy() -> Dictionary:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return {"enabled": true, "interval_mult": 1.0, "scale_mult": 1.0}
+	var wolves := tree.get_nodes_in_group("wolf").size()
+	var projectiles := tree.get_nodes_in_group("projectile").size()
+	var load := float(wolves) * 0.35 + float(projectiles) * 1.1 + float(_live_fx) * 0.5
+	if load >= 55.0 or _live_fx >= MAX_TRAIL_FX:
+		return {"enabled": false, "interval_mult": 3.0, "scale_mult": 0.7}
+	if load >= 32.0:
+		return {"enabled": true, "interval_mult": 2.2, "scale_mult": 0.75}
+	if load >= 18.0:
+		return {"enabled": true, "interval_mult": 1.5, "scale_mult": 0.85}
+	return {"enabled": true, "interval_mult": 1.0, "scale_mult": 1.0}
+
+
+static func _track(node: Node) -> void:
+	_live_fx += 1
+	node.tree_exiting.connect(func():
+		_live_fx = maxi(_live_fx - 1, 0)
+	, CONNECT_ONE_SHOT)
+
 
 static func spawn(parent: Node, pos: Vector2, effect_type: String, scale: float = 1.0) -> void:
 	if not parent:
 		return
+	var is_trail := TRAIL_TYPES.has(effect_type)
+	if is_trail and _live_fx >= MAX_TRAIL_FX:
+		return
+	if _live_fx >= MAX_LIVE_FX:
+		# Prefer keeping impact pops; drop trails / tiny flashes first.
+		if is_trail:
+			return
+		if _live_fx >= MAX_LIVE_FX + 12:
+			return
 	scale *= GLOBAL_SCALE
 	match effect_type:
 		"explosion":
@@ -38,6 +84,8 @@ static func spawn(parent: Node, pos: Vector2, effect_type: String, scale: float 
 			_spawn_thorn_burst(parent, pos, scale)
 		"catapult_dust":
 			_spawn_catapult_dust(parent, pos, scale)
+		"cannon_trail":
+			_spawn_cannon_trail(parent, pos, scale)
 		"apex_arrow_bloom":
 			_spawn_apex_bloom(parent, pos, scale)
 
@@ -66,6 +114,7 @@ static func _spawn_sprite_fx(
 	spr.scale = Vector2(scale, scale)
 	spr.z_index = 10
 	parent.add_child(spr)
+	_track(spr)
 	var tween := spr.create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(spr, "scale", Vector2(scale * end_scale_mult, scale * end_scale_mult), duration)
@@ -93,47 +142,48 @@ static func _spawn_ice_hit(parent: Node, pos: Vector2, scale: float) -> void:
 
 
 static func _spawn_explosion(parent: Node, pos: Vector2, scale: float) -> void:
-	if _spawn_sprite_fx(parent, pos, "explosion.png", scale * 0.75, 0.38, 1.6):
+	if _spawn_sprite_fx(parent, pos, "explosion.png", scale * 0.55, 0.32, 1.25):
 		return
 	var root := Node2D.new()
 	root.global_position = pos
 	parent.add_child(root)
 
-	var flash := _make_circle(28.0 * scale, Color(1.0, 0.85, 0.3, 0.9))
+	var flash := _make_circle(18.0 * scale, Color(1.0, 0.85, 0.3, 0.9))
 	root.add_child(flash)
 
-	var ring := _make_ring(18.0 * scale, 42.0 * scale, Color(1.0, 0.5, 0.1, 0.85))
+	var ring := _make_ring(12.0 * scale, 28.0 * scale, Color(1.0, 0.5, 0.1, 0.85))
 	root.add_child(ring)
 
 	var particles := CPUParticles2D.new()
-	particles.amount = int(24 * scale)
-	particles.lifetime = 0.45
+	particles.amount = int(16 * scale)
+	particles.lifetime = 0.38
 	particles.one_shot = true
 	particles.explosiveness = 1.0
 	particles.direction = Vector2(0, -1)
 	particles.spread = 180.0
-	particles.initial_velocity_min = 80.0 * scale
-	particles.initial_velocity_max = 180.0 * scale
+	particles.initial_velocity_min = 50.0 * scale
+	particles.initial_velocity_max = 110.0 * scale
 	particles.gravity = Vector2(0, 120)
-	particles.scale_amount_min = 2.0
-	particles.scale_amount_max = 5.0
+	particles.scale_amount_min = 1.5
+	particles.scale_amount_max = 3.5
 	particles.color = Color(1.0, 0.55, 0.15, 0.9)
 	root.add_child(particles)
 	particles.emitting = true
 
 	var tween := root.create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(flash, "scale", Vector2(2.2, 2.2) * scale, 0.18)
-	tween.tween_property(flash, "modulate:a", 0.0, 0.22).set_delay(0.08)
-	tween.tween_property(ring, "scale", Vector2(2.5, 2.5) * scale, 0.35)
-	tween.tween_property(ring, "modulate:a", 0.0, 0.35)
-	tween.chain().tween_callback(root.queue_free).set_delay(0.5)
+	tween.tween_property(flash, "scale", Vector2(1.6, 1.6) * scale, 0.16)
+	tween.tween_property(flash, "modulate:a", 0.0, 0.18).set_delay(0.06)
+	tween.tween_property(ring, "scale", Vector2(1.8, 1.8) * scale, 0.28)
+	tween.tween_property(ring, "modulate:a", 0.0, 0.28)
+	tween.chain().tween_callback(root.queue_free).set_delay(0.4)
 
 
 static func _spawn_burst(parent: Node, pos: Vector2, color: Color, count: int, duration: float, scale: float) -> void:
 	var root := Node2D.new()
 	root.global_position = pos
 	parent.add_child(root)
+	_track(root)
 
 	var particles := CPUParticles2D.new()
 	particles.amount = count
@@ -320,6 +370,13 @@ static func _spawn_thorn_burst(parent: Node, pos: Vector2, scale: float) -> void
 	if _spawn_sprite_fx(parent, pos, "thorn_burst.png", scale * 0.75, 0.35, 1.5):
 		return
 	_spawn_burst(parent, pos, Color(0.35, 0.85, 0.3), 8, 0.35, scale)
+
+
+static func _spawn_cannon_trail(parent: Node, pos: Vector2, scale: float) -> void:
+	## Smoke / ember trail for flying cannonballs (reuses dust + warm burst).
+	if _spawn_sprite_fx(parent, pos, "catapult_dust.png", scale * 0.7, 0.28, 1.35):
+		return
+	_spawn_burst(parent, pos, Color(0.75, 0.7, 0.55, 0.75), 4, 0.22, scale * 0.55)
 
 
 static func _spawn_catapult_dust(parent: Node, pos: Vector2, scale: float) -> void:

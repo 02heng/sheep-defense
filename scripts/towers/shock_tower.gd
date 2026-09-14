@@ -50,7 +50,7 @@ func _fire_pulse() -> void:
 			continue
 		if body.try_evade():
 			continue
-		body.take_damage(damage)
+		body.take_damage(damage, _damage_style())
 		_apply_element(body)
 
 
@@ -68,7 +68,7 @@ func _fire_stasis() -> void:
 			continue
 		if body.try_evade():
 			continue
-		body.take_damage(damage)
+		body.take_damage(damage, _damage_style())
 		body.slow(slow_a, slow_d)
 		_apply_element(body)
 
@@ -128,7 +128,7 @@ func _fire_chain() -> void:
 					next_skip = wolf
 			cursor = next_skip
 			continue
-		cursor.take_damage(damage * (1.0 if hit.size() == 1 else 0.65))
+		cursor.take_damage(damage * (1.0 if hit.size() == 1 else 0.65), "lightning")
 		_apply_element(cursor)
 		VFXManager.spawn(get_tree().current_scene, cursor.global_position, "lightning", 0.7)
 		prev_pos = cursor.global_position
@@ -163,20 +163,23 @@ func _spawn_chain_bolt(from_pos: Vector2, to_pos: Vector2) -> void:
 
 
 func _apply_element(wolf: Node2D) -> void:
+	if not wolf is Wolf:
+		return
+	var w := wolf as Wolf
 	_sync_element_stats()
 	match element_key:
 		"stun":
-			if stun_duration > 0.0:
-				var chance := stun_chance if stun_chance > 0.0 else 1.0
-				chance = minf(chance * (1.15 if is_apex else 1.0), 0.35)
-				if randf() < chance:
-					wolf.stun(stun_duration * (1.3 if is_apex else 1.0))
+			w.apply_lightning_stack(stun_duration * (1.3 if is_apex else 1.0))
 		"slow":
 			if slow_amount > 0:
-				wolf.slow(slow_amount, slow_duration * (1.3 if is_apex else 1.0))
+				w.slow(slow_amount, slow_duration * (1.3 if is_apex else 1.0))
 		"burn":
-			if dot_damage > 0:
-				_apply_dot(wolf)
+			var dps := (dot_damage if dot_damage > 0.0 else Data.BURN_DOT_DPS) * (1.4 if is_apex else 1.0)
+			var dur := dot_duration if dot_duration > 0.0 else Data.burn_dot_duration_for_tier(tier)
+			w.apply_burn_hit(dps, dur, tier)
+		_:
+			# Base / chain electric hits always contribute lightning stacks.
+			w.apply_lightning_stack(Data.LIGHTNING_STUN_DURATION * (1.3 if is_apex else 1.0))
 
 
 func _sync_element_stats() -> void:
@@ -185,8 +188,8 @@ func _sync_element_stats() -> void:
 	var cfg: Dictionary = Data.TOWERS["shock"]["element_upgrades"][element_key]
 	match element_key:
 		"stun":
-			stun_chance = float(cfg.get("stun_chance", 0.28))
-			stun_duration = float(cfg.get("stun_duration", 0.45))
+			stun_chance = 0.0
+			stun_duration = float(cfg.get("stun_duration", Data.LIGHTNING_STUN_DURATION))
 		"slow":
 			slow_amount = cfg["slow_amount"]
 			slow_duration = cfg["slow_duration"]
@@ -202,22 +205,3 @@ func _sync_element_stats() -> void:
 func upgrade_element(element_key_in: String):
 	super.upgrade_element(element_key_in)
 	_sync_element_stats()
-
-
-func _apply_dot(wolf: Node2D) -> void:
-	VFXManager.spawn(get_tree().current_scene, wolf.global_position, "fire_hit", 0.5)
-	var timer := Timer.new()
-	timer.wait_time = 1.0
-	timer.one_shot = false
-	var ticks := int(dot_duration)
-	var counter: Array = [0]
-	var dmg := dot_damage * (1.4 if is_apex else 1.0)
-	timer.timeout.connect(func():
-		counter[0] += 1
-		if counter[0] > ticks or not is_instance_valid(wolf):
-			timer.queue_free()
-			return
-		wolf.take_damage(dmg)
-	)
-	wolf.add_child(timer)
-	timer.start()

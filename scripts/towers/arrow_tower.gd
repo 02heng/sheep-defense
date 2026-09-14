@@ -34,7 +34,7 @@ func _fire_thorn() -> void:
 		if body.try_evade():
 			continue
 		hit_any = true
-		body.take_damage(damage)
+		body.take_damage(damage, _damage_style())
 		if thorn_slow_amount > 0.0:
 			body.slow(thorn_slow_amount, thorn_slow_duration)
 		_apply_element_direct(body)
@@ -42,9 +42,10 @@ func _fire_thorn() -> void:
 			VFXManager.spawn(parent, body.global_position, "apex_arrow_bloom", 0.7)
 	if not hit_any and is_instance_valid(current_target) and current_target is Wolf:
 		if not (current_target as Wolf).try_evade():
-			current_target.take_damage(damage)
+			current_target.take_damage(damage, _damage_style())
 			if thorn_slow_amount > 0.0:
 				current_target.slow(thorn_slow_amount, thorn_slow_duration)
+			_apply_element_direct(current_target)
 
 
 func _fire_catapult() -> void:
@@ -67,68 +68,58 @@ func _apply_element_to_projectile(proj: Node) -> void:
 		return
 	match element_key:
 		"fire":
-			var cfg = Data.TOWERS["arrow"]["element_upgrades"]["fire"]
-			proj.dot_damage = cfg["dot_damage"] * (1.5 if is_apex else 1.0)
-			proj.dot_duration = cfg["dot_duration"]
+			proj.dot_damage = Data.BURN_DOT_DPS * (1.25 if is_apex else 1.0)
+			proj.dot_duration = Data.burn_dot_duration_for_tier(tier)
+			proj.apply_burn = true
+			proj.burn_tier = tier
+			proj.damage_style = "fire"
 			proj._effect_type = "fire_hit"
 		"ice":
-			var cfg_i = Data.TOWERS["arrow"]["element_upgrades"]["ice"]
+			var cfg_i: Dictionary = Data.TOWERS["arrow"]["element_upgrades"]["ice"]
 			proj.slow_amount = cfg_i["slow_amount"]
 			proj.slow_duration = cfg_i["slow_duration"] * (1.4 if is_apex else 1.0)
 			proj.freeze_chance = minf(float(cfg_i.get("freeze_chance", 0.12)) * (1.15 if is_apex else 1.0), 0.15)
 			proj.freeze_duration = float(cfg_i.get("freeze_duration", 1.0)) * (1.2 if is_apex else 1.0)
+			proj.damage_style = "ice"
 			proj._effect_type = "ice_hit"
 		"lightning":
-			var cfg_l = Data.TOWERS["arrow"]["element_upgrades"]["lightning"]
+			var cfg_l: Dictionary = Data.TOWERS["arrow"]["element_upgrades"]["lightning"]
 			proj.chain_count = cfg_l["chain_count"] + (1 if is_apex else 0)
 			proj.chain_range = cfg_l["chain_range"]
+			proj.apply_lightning_stack = true
+			proj.source_stun_duration = Data.LIGHTNING_STUN_DURATION * (1.3 if is_apex else 1.0)
+			proj.damage_style = "lightning"
 			proj._effect_type = "lightning"
 
 
 func _apply_element_direct(wolf: Node) -> void:
 	if element_key == "" or not wolf is Wolf:
 		return
+	var w := wolf as Wolf
 	match element_key:
 		"fire":
-			var cfg = Data.TOWERS["arrow"]["element_upgrades"]["fire"]
-			_dot_on(wolf, cfg["dot_damage"] * (1.5 if is_apex else 1.0), cfg["dot_duration"])
+			w.apply_burn_hit(Data.BURN_DOT_DPS * (1.25 if is_apex else 1.0), Data.burn_dot_duration_for_tier(tier), tier)
 		"ice":
 			var cfg_i = Data.TOWERS["arrow"]["element_upgrades"]["ice"]
 			var chance := minf(float(cfg_i.get("freeze_chance", 0.12)) * (1.15 if is_apex else 1.0), 0.15)
 			if randf() < chance:
-				wolf.freeze(float(cfg_i.get("freeze_duration", 1.0)) * (1.2 if is_apex else 1.0))
+				w.freeze(float(cfg_i.get("freeze_duration", 1.0)) * (1.2 if is_apex else 1.0))
 			else:
-				wolf.slow(cfg_i["slow_amount"], cfg_i["slow_duration"] * (1.4 if is_apex else 1.0))
+				w.slow(cfg_i["slow_amount"], cfg_i["slow_duration"] * (1.4 if is_apex else 1.0))
 		"lightning":
 			var cfg_l = Data.TOWERS["arrow"]["element_upgrades"]["lightning"]
+			w.apply_lightning_stack(Data.LIGHTNING_STUN_DURATION * (1.3 if is_apex else 1.0))
 			var extra := 0
 			for other in get_tree().get_nodes_in_group("wolf"):
 				if other == wolf or not other is Wolf:
 					continue
 				if other.global_position.distance_to(wolf.global_position) <= cfg_l["chain_range"]:
-					other.take_damage(damage * 0.5)
+					(other as Wolf).take_damage(damage * 0.5, "lightning")
+					(other as Wolf).apply_lightning_stack(Data.LIGHTNING_STUN_DURATION * (1.3 if is_apex else 1.0))
 					VFXManager.spawn(get_tree().current_scene, other.global_position, "lightning", 0.6)
 					extra += 1
 					if extra >= cfg_l["chain_count"]:
 						break
-
-
-func _dot_on(wolf: Node, dot_damage: float, dot_duration: float) -> void:
-	VFXManager.spawn(get_tree().current_scene, wolf.global_position, "fire_hit", 0.5)
-	var timer := Timer.new()
-	timer.wait_time = 1.0
-	timer.one_shot = false
-	var ticks := int(dot_duration)
-	var counter: Array = [0]
-	timer.timeout.connect(func():
-		counter[0] += 1
-		if counter[0] > ticks or not is_instance_valid(wolf):
-			timer.queue_free()
-			return
-		wolf.take_damage(dot_damage)
-	)
-	wolf.add_child(timer)
-	timer.start()
 
 
 func _create_arrow() -> Node2D:
@@ -144,9 +135,9 @@ func _create_arrow() -> Node2D:
 	var proj_path := _projectile_texture_path()
 	if ResourceLoader.exists(proj_path):
 		spr.texture = load(proj_path)
-		spr.scale = Vector2(0.55, 0.55)
+		spr.scale = Vector2(0.88, 0.88)
 		if is_apex:
-			spr.scale *= 1.15
+			spr.scale *= 1.12
 	arrow.add_child(spr)
 	arrow.set_script(load("res://scripts/towers/projectile.gd"))
 	arrow.body_entered.connect(arrow._on_body_entered)
@@ -168,19 +159,26 @@ func _create_rock() -> Node2D:
 	rock.collision_mask = 2
 	var col := CollisionShape2D.new()
 	col.shape = CircleShape2D.new()
-	col.shape.radius = 8
+	col.shape.radius = 12.0
 	rock.add_child(col)
 	var spr := Sprite2D.new()
+	spr.z_index = 8
 	var path := Data.get_projectile_path_for_tower(self)
 	if path == "" or not ResourceLoader.exists(path):
 		path = "res://assets/sprites/catapult_rock.png"
+	var scale_v := 1.2
+	if is_apex:
+		scale_v *= 1.2
 	if ResourceLoader.exists(path):
 		spr.texture = load(path)
-		spr.scale = Vector2(0.7, 0.7)
+		spr.scale = Vector2(scale_v, scale_v)
 	elif ResourceLoader.exists("res://assets/sprites/cannonball.png"):
 		spr.texture = load("res://assets/sprites/cannonball.png")
+		spr.scale = Vector2(scale_v, scale_v)
 	rock.add_child(spr)
 	rock.set_script(load("res://scripts/towers/cannonball.gd"))
+	rock._trail_vfx = "cannon_trail"
+	rock._trail_scale = 0.5
 	rock.body_entered.connect(rock._on_body_entered)
 	return rock
 

@@ -10,6 +10,7 @@ var stat_path: String = ""
 var attack_mode: String = "arrow"
 var element_key: String = ""
 var is_apex: bool = false
+var spec_level: int = 0
 var tower_level: int = 1
 var upgrade_path: String = ""  # legacy for cannon/shock
 var element_level: int = 0
@@ -63,6 +64,7 @@ func setup(t_type: String):
 	stat_path = ""
 	element_key = ""
 	is_apex = false
+	spec_level = 0
 	invested_gold = 0
 	var cfg = Data.TOWERS[t_type]
 	attack_mode = "arrow" if t_type == "arrow" else ("pulse" if t_type == "shock" else "cannon")
@@ -74,7 +76,7 @@ func setup(t_type: String):
 	_refresh_combat_shapes()
 	collision_shape.disabled = true
 	if collision_shape.shape is CircleShape2D:
-		(collision_shape.shape as CircleShape2D).radius = 14.0
+		(collision_shape.shape as CircleShape2D).radius = 12.0
 
 
 func _apply_sprite_for_type(type_id: String, fallback_color: Color = Color.WHITE) -> void:
@@ -114,12 +116,28 @@ func apply_evolution(option_id: String) -> Dictionary:
 	attack_mode = resolved["attack_mode"]
 	element_key = resolved["element_key"]
 	is_apex = resolved["apex"]
-	tower_level = tier + 1
+	spec_level = int(resolved.get("spec_level", spec_level))
+	tower_level = tier + 1 + maxi(spec_level - 1, 0)
 	_apply_def_stat_mods(tower_type)
-	if is_apex:
-		damage *= 1.35
-		if attack_mode == "arrow":
-			projectile_speed *= 1.1
+	# Spec path: stack panel-only multipliers; never element uplift.
+	if spec_level > 0:
+		damage *= pow(Data.SPEC_DAMAGE_MULT, float(spec_level))
+		attack_speed *= pow(Data.SPEC_ASPD_MULT, float(spec_level))
+		attack_speed = maxf(attack_speed, 0.25)
+		if attack_timer:
+			attack_timer.wait_time = 1.0 / maxf(attack_speed * GameManager.tower_aspd_mult, 0.05)
+	else:
+		# Combat overhaul: uplift when taking element / morph / apex branches.
+		if element_key != "":
+			damage *= Data.damage_uplift_for_element(element_key)
+		elif attack_mode in ["thorn", "catapult", "grenade", "gas", "chain"]:
+			damage *= Data.DAMAGE_UPLIFT_NON_CC
+		elif attack_mode == "stasis":
+			damage *= Data.DAMAGE_UPLIFT_CC
+		if is_apex:
+			damage *= 1.35
+			if attack_mode == "arrow":
+				projectile_speed *= 1.1
 	_refresh_tower_visual()
 	_refresh_combat_shapes()
 	if range_indicator:
@@ -271,6 +289,11 @@ func check_placement_validity():
 		can_place = true
 		_update_preview_tint()
 		return
+	var fence := get_tree().get_first_node_in_group("fence")
+	if fence and fence.has_method("is_in_build_keepout") and fence.is_in_build_keepout(global_position):
+		can_place = false
+		_update_preview_tint()
+		return
 	var circle := collision_shape.shape as CircleShape2D
 	var test_shape := CircleShape2D.new()
 	test_shape.radius = maxf((circle.radius if circle else 20.0) - 4.0, 8.0)
@@ -331,7 +354,6 @@ func take_damage(amount: float) -> void:
 	if _health_bar:
 		_health_bar.visible = true
 		_health_bar.set_ratio(hp / maxf(max_hp, 1.0))
-	DamageNumber.spawn(get_tree().current_scene, global_position, amount, false)
 	if hp <= 0.0:
 		destroy_permanent()
 
@@ -348,6 +370,7 @@ func destroy_permanent() -> void:
 		"attack_mode": attack_mode,
 		"element_key": element_key,
 		"is_apex": is_apex,
+		"spec_level": spec_level,
 		"invested_gold": invested_gold,
 		"position": global_position,
 	}
@@ -537,3 +560,17 @@ func upgrade_element(element_key: String):
 	upgrade_path = element_key
 	element_level += 1
 	apply_upgrade_visual(element_key)
+
+
+func _damage_style() -> String:
+	match element_key:
+		"fire", "burn", "explosive":
+			return "fire"
+		"ice", "slow":
+			return "ice"
+		"lightning", "shock", "stun":
+			return "lightning"
+		"poison":
+			return "poison"
+		_:
+			return "normal"

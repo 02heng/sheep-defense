@@ -74,7 +74,7 @@ func update_hover(world_pos: Vector2) -> void:
 		_hover_id = ""
 		return
 	var picked := pick_action_at(world_pos)
-	_hover_id = picked if picked == "sell" else ""
+	_hover_id = picked
 	queue_redraw()
 
 
@@ -85,27 +85,38 @@ func _rebuild_options() -> void:
 	_hover_id = ""
 
 	var actions: Array[Dictionary] = []
+	var line := _resolve_line(_tower)
 
-	if Data.uses_evolution_tree(_tower.base_line):
+	if Data.uses_evolution_tree(line):
+		# Keep picker usable even if the tower lost base_line somehow.
+		if _tower.base_line.is_empty():
+			_tower.base_line = line
 		for opt in Data.get_evolution_options(_tower):
-			actions.append(_make_action(opt["id"], opt["cost"], opt["sprite_path"]))
+			actions.append(_make_action(opt["id"], int(opt["cost"]), str(opt.get("sprite_path", ""))))
 	else:
 		var tower_type := _tower.tower_type
+		if not Data.TOWERS.has(tower_type):
+			tower_type = line if Data.TOWERS.has(line) else "arrow"
+		var type_cfg: Dictionary = Data.TOWERS[tower_type]
 		if _tower.upgrade_path == "":
 			actions.append(_make_action("attribute", Data.ATTRIBUTE_UPGRADE_COST, Data.get_upgrade_sprite_path(tower_type, "attribute")))
-			for elem_key in Data.TOWERS[tower_type]["element_upgrades"]:
-				var cfg: Dictionary = Data.TOWERS[tower_type]["element_upgrades"][elem_key]
-				actions.append(_make_action("element:%s" % elem_key, cfg["cost"], Data.get_upgrade_sprite_path(tower_type, elem_key)))
+			var elems: Dictionary = type_cfg.get("element_upgrades", {})
+			for elem_key in elems.keys():
+				var cfg: Dictionary = elems[elem_key]
+				actions.append(_make_action("element:%s" % elem_key, int(cfg.get("cost", 0)), Data.get_upgrade_sprite_path(tower_type, str(elem_key))))
 		elif _tower.upgrade_path == "attribute" and _tower.tower_level < 4:
 			actions.append(_make_action("attribute", Data.ATTRIBUTE_UPGRADE_COST, Data.get_upgrade_sprite_path(tower_type, "attribute")))
 		elif _tower.upgrade_path != "":
-			var elem_cfg: Dictionary = Data.TOWERS[tower_type]["element_upgrades"][_tower.upgrade_path]
-			if _tower.element_level < elem_cfg["levels"].size():
-				actions.append(_make_action(
-					"element:%s" % _tower.upgrade_path,
-					elem_cfg["cost"],
-					Data.get_upgrade_sprite_path(tower_type, _tower.upgrade_path)
-				))
+			var elems2: Dictionary = type_cfg.get("element_upgrades", {})
+			if elems2.has(_tower.upgrade_path):
+				var elem_cfg: Dictionary = elems2[_tower.upgrade_path]
+				var levels: Array = elem_cfg.get("levels", [])
+				if _tower.element_level < levels.size():
+					actions.append(_make_action(
+						"element:%s" % _tower.upgrade_path,
+						int(elem_cfg.get("cost", 0)),
+						Data.get_upgrade_sprite_path(tower_type, _tower.upgrade_path)
+					))
 
 	if GameManager.phase != GameManager.Phase.GAME_OVER:
 		_sell_refund = _tower.get_sell_refund() if _tower.has_method("get_sell_refund") else int(_tower.get_base_cost() * 0.5)
@@ -116,6 +127,21 @@ func _rebuild_options() -> void:
 		actions[i]["offset"] = offset
 		_add_option_node(actions[i], offset)
 	_options = actions
+
+
+func _resolve_line(tower: TowerBase) -> String:
+	if tower == null:
+		return "arrow"
+	var line := tower.base_line
+	if Data.uses_evolution_tree(line):
+		return line
+	var ttype := tower.tower_type
+	for candidate in ["arrow", "cannon", "shock"]:
+		if ttype == candidate or ttype.begins_with(candidate + "_"):
+			return candidate
+	if Data.TOWERS.has(ttype):
+		return ttype
+	return "arrow"
 
 
 func _make_action(id: String, cost: int, sprite_path: String, hover_only_cost: bool = false) -> Dictionary:

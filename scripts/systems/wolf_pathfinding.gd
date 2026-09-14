@@ -1,10 +1,10 @@
 extends Node
 class_name WolfPathfinder
 
-const AGENT_RADIUS := 14.0
-const TOWER_OBSTACLE_RADIUS := 16.0
-const MIN_WOLF_PASSAGE := 28.0
-const WALL_PADDING_CELLS := 2
+const AGENT_RADIUS := 8.0
+const TOWER_OBSTACLE_RADIUS := 14.0
+const MIN_WOLF_PASSAGE := 36.0
+const WALL_PADDING_CELLS := 1
 const SPAWN_POSITION := Vector2(100, 360)
 
 var astar: AStar2D
@@ -24,6 +24,8 @@ func _build_grid() -> void:
 		for y in grid_height:
 			var id := _cell_id(x, y)
 			astar.add_point(id, grid_to_world(Vector2i(x, y)))
+	# 8-connected grid so agents can cut corners around obstacles instead of
+	# only stepping orthogonally (which often presses them into walls).
 	for x in grid_width:
 		for y in grid_height:
 			var id := _cell_id(x, y)
@@ -31,6 +33,10 @@ func _build_grid() -> void:
 				astar.connect_points(id, _cell_id(x - 1, y))
 			if y > 0:
 				astar.connect_points(id, _cell_id(x, y - 1))
+			if x > 0 and y > 0:
+				astar.connect_points(id, _cell_id(x - 1, y - 1))
+			if x > 0 and y < grid_height - 1:
+				astar.connect_points(id, _cell_id(x - 1, y + 1))
 
 
 func _cell_id(x: int, y: int) -> int:
@@ -147,15 +153,77 @@ func _disable_cell(gx: int, gy: int) -> void:
 		astar.set_point_disabled(_cell_id(gx, gy), true)
 
 
+## Re-open walkable cells clearly inside the sheep pen.
+## Wall padding disables inward corner cells; wolves can still stand there
+## physically, so A* must not treat those pockets as blocked.
+## Inset is intentionally small (≈ half fence thickness): we test cell
+## *centers*, and a large inset leaves corner cells sealed while agents
+## still occupy them via world_to_grid quantization.
+func open_pen_interior(tl: Vector2, br: Vector2, inset: float = 4.0) -> void:
+	var min_x := tl.x + inset
+	var max_x := br.x - inset
+	var min_y := tl.y + inset
+	var max_y := br.y - inset
+	if max_x <= min_x or max_y <= min_y:
+		return
+	for x in grid_width:
+		for y in grid_height:
+			var world := grid_to_world(Vector2i(x, y))
+			if world.x >= min_x and world.x <= max_x and world.y >= min_y and world.y <= max_y:
+				astar.set_point_disabled(_cell_id(x, y), false)
+
+
 func open_pen_gap(fence_x: float, gap_y_start: float, gap_y_end: float) -> void:
+	open_pen_gap_vertical(fence_x, gap_y_start, gap_y_end)
+
+
+func open_pen_gap_vertical(fence_x: float, gap_y_start: float, gap_y_end: float) -> void:
+	## Re-enable only the corridor through the fence at this gap.
+	## Do NOT expand along the wall axis — that used to reopen solid wall-lip
+	## cells, so A* routed wolves through physical CollisionShapes and they jammed.
 	var gx := clampi(int(fence_x / grid_cell_size), 0, grid_width - 1)
-	var gy_start := clampi(int(gap_y_start / grid_cell_size), 0, grid_height - 1)
-	var gy_end := clampi(int(gap_y_end / grid_cell_size), 0, grid_height - 1)
+	# Small lip inset only — wide gaps must stay many cells open for large wolves.
+	var inset := 4.0
+	var y0 := minf(gap_y_start, gap_y_end) + inset
+	var y1 := maxf(gap_y_start, gap_y_end) - inset
+	if y1 <= y0:
+		y0 = minf(gap_y_start, gap_y_end)
+		y1 = maxf(gap_y_start, gap_y_end)
+	var gy_start := clampi(int(y0 / grid_cell_size), 0, grid_height - 1)
+	var gy_end := clampi(int(y1 / grid_cell_size), 0, grid_height - 1)
+	if gy_start > gy_end:
+		var tmp := gy_start
+		gy_start = gy_end
+		gy_end = tmp
+	# Depth must cover WALL_PADDING_CELLS on both sides of the fence line.
+	var depth := WALL_PADDING_CELLS + 2
 	for gy in range(gy_start, gy_end + 1):
-		for dx in range(-2, 3):
+		for dx in range(-depth, depth + 1):
 			var cell_x: int = gx + dx
 			if cell_x >= 0 and cell_x < grid_width:
 				astar.set_point_disabled(_cell_id(cell_x, gy), false)
+
+
+func open_pen_gap_horizontal(fence_y: float, gap_x_start: float, gap_x_end: float) -> void:
+	var gy := clampi(int(fence_y / grid_cell_size), 0, grid_height - 1)
+	var inset := 4.0
+	var x0 := minf(gap_x_start, gap_x_end) + inset
+	var x1 := maxf(gap_x_start, gap_x_end) - inset
+	if x1 <= x0:
+		x0 = minf(gap_x_start, gap_x_end)
+		x1 = maxf(gap_x_start, gap_x_end)
+	var gx_start := clampi(int(x0 / grid_cell_size), 0, grid_width - 1)
+	var gx_end := clampi(int(x1 / grid_cell_size), 0, grid_width - 1)
+	if gx_start > gx_end:
+		var tmp := gx_start
+		gx_start = gx_end
+		gx_end = tmp
+	var depth := WALL_PADDING_CELLS + 2
+	for gx in range(gx_start, gx_end + 1):
+		for dy in range(-depth, depth + 1):
+			var cell_y: int = gy + dy
+			if cell_y >= 0 and cell_y < grid_height:
+				astar.set_point_disabled(_cell_id(gx, cell_y), false)
 
 
 func _find_nearest_enabled_id(grid: Vector2i, max_radius: int = 10) -> int:
@@ -186,12 +254,22 @@ func _find_nearest_enabled_id(grid: Vector2i, max_radius: int = 10) -> int:
 
 func find_nav_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var from_id := _find_nearest_enabled_id(world_to_grid(from))
-	var to_id := _find_nearest_enabled_id(world_to_grid(to))
+	var to_grid := world_to_grid(to)
+	var to_id := _find_nearest_enabled_id(to_grid)
 	if astar.is_point_disabled(from_id) or astar.is_point_disabled(to_id):
 		return PackedVector2Array()
 	var path := astar.get_point_path(from_id, to_id)
-	if path.size() >= 2:
-		path[0] = from
+	if path.is_empty():
+		return path
+	# Keep start exact so agents don't snap sideways into walls.
+	path[0] = from
+	# Only snap the end to the exact target when that cell is walkable.
+	# Otherwise keep the nearest open cell — never force a straight cut through fences/towers.
+	var exact_to_id := _cell_id(
+		clampi(to_grid.x, 0, grid_width - 1),
+		clampi(to_grid.y, 0, grid_height - 1)
+	)
+	if not astar.is_point_disabled(exact_to_id):
 		path[path.size() - 1] = to
 	return path
 

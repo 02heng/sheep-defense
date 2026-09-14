@@ -30,6 +30,7 @@ func _ready() -> void:
 	_endless_btn.text = "无尽模式"
 	vbox.add_child(_endless_btn)
 	_endless_btn.pressed.connect(_on_endless_pressed)
+	RanchStyle._apply_hand_cursor(self)
 
 
 func _on_campaign_pressed() -> void:

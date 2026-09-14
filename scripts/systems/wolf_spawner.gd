@@ -9,8 +9,13 @@ var wave_index: int = 0
 var wolves_to_spawn: int = 0
 var wolves_spawned: int = 0
 var spawn_interval: float = 1.0
+## AI director tactics: [{"count": int, "waypoints": Array[Vector2]}] assigned
+## to wolves in spawn order; wolves beyond all groups get default behavior.
+var tactic_groups: Array = []
 var _timer: float = 0.0
 var _active: bool = false
+var _tactic_group_idx: int = 0
+var _tactic_group_left: int = 0
 
 const WOLF_SCENE := preload("res://scenes/enemies/wolf.tscn")
 
@@ -19,6 +24,7 @@ func start_wave(wave_data: Dictionary):
 	wolves_spawned = 0
 	wolves_to_spawn = 0
 	wolf_types_for_wave.clear()
+	set_tactic_groups([])
 	for spawn_group in wave_data["spawns"]:
 		var count: int = spawn_group[1]
 		for i in count:
@@ -48,7 +54,27 @@ func _spawn_wolf():
 		wolf.global_position = global_position
 	get_tree().current_scene.add_child(wolf)
 	wolf_spawned.emit(wolf)
+	_apply_tactics_to(wolf)
 	wolves_spawned += 1
+
+
+func set_tactic_groups(groups: Array) -> void:
+	tactic_groups = groups
+	_tactic_group_idx = 0
+	_tactic_group_left = int(groups[0].get("count", 0)) if groups.size() > 0 else 0
+
+
+func _apply_tactics_to(wolf: Wolf) -> void:
+	while _tactic_group_idx < tactic_groups.size() and _tactic_group_left <= 0:
+		_tactic_group_idx += 1
+		if _tactic_group_idx < tactic_groups.size():
+			_tactic_group_left = int(tactic_groups[_tactic_group_idx].get("count", 0))
+	if _tactic_group_idx >= tactic_groups.size():
+		return
+	_tactic_group_left -= 1
+	var waypoints: Array = tactic_groups[_tactic_group_idx].get("waypoints", [])
+	if not waypoints.is_empty():
+		wolf.set_tactic_waypoints(waypoints)
 
 
 func _random_edge_spawn() -> Vector2:

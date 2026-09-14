@@ -192,6 +192,25 @@ static func name_for(kind: Kind) -> String:
 	return str(EVENT_NAMES.get(kind, "?"))
 
 
+static func kind_key(kind: Kind) -> String:
+	var key: Variant = Kind.find_key(kind)
+	return str(key) if key != null else "?"
+
+
+static func kind_from_name(name: String) -> Kind:
+	var key := name.strip_edges().to_upper()
+	if key.is_empty() or key == "NONE":
+		return Kind.NONE
+	for k in ACTIVE_POOL:
+		if kind_key(k) == key:
+			return k
+	# Allow Chinese label match as last resort
+	for k in ACTIVE_POOL:
+		if str(EVENT_NAMES.get(k, "")) == name.strip_edges():
+			return k
+	return Kind.NONE
+
+
 static func apply(kind: Kind, wave_data: Dictionary, spawner: Node) -> Dictionary:
 	return apply_many([kind] if kind != Kind.NONE else [], wave_data, spawner)
 

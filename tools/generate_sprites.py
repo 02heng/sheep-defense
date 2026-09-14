@@ -420,6 +420,95 @@ ASSETS: list[AssetSpec] = [
     ),
 ]
 
+SPEC_STYLE = (
+    "2D top-down tower defense game sprite, pastoral fantasy, pure craftsmanship upgrade path, "
+    "NO elemental colors (no fire ice lightning poison frost), ONLY structural reinforcement and gold trim, "
+    + PIXEL_ART + ", "
+    "no environment, centered on perfectly flat solid magenta chroma key background exactly #FF00FF, "
+    "clean silhouette, no text, no watermark, game asset icon"
+)
+
+SPEC_ASSETS: list[AssetSpec] = [
+    # Arrow specialization I–V
+    AssetSpec(
+        "tower_arrow_spec_1",
+        "wooden arrow tower with light craftsmanship upgrades: tighter bowstring, small gold brackets, neat green roof, top-down",
+        "512x512", (80, 80), "tower_arrow_spec_1.png", style=SPEC_STYLE,
+    ),
+    AssetSpec(
+        "tower_arrow_spec_2",
+        "wooden arrow tower with thicker beams, larger quiver rack, reinforced green roof shingles, gold trim, top-down",
+        "512x512", (80, 80), "tower_arrow_spec_2.png", style=SPEC_STYLE,
+    ),
+    AssetSpec(
+        "tower_arrow_spec_3",
+        "masterwork wooden arrow tower with dual quivers, steel-banded posts, ornate green roof, gold accents, top-down",
+        "512x512", (80, 80), "tower_arrow_spec_3.png", style=SPEC_STYLE,
+    ),
+    AssetSpec(
+        "tower_arrow_spec_4",
+        "elite wooden arrow tower with heavy war-bow frame, stacked ammo crates, bronze and gold fittings, top-down",
+        "512x512", (80, 80), "tower_arrow_spec_4.png", style=SPEC_STYLE,
+    ),
+    AssetSpec(
+        "tower_arrow_spec_5",
+        "legendary craftsmanship arrow tower, fully gold-reinforced wooden keep, massive composite bow, ornate green crown roof, top-down",
+        "512x512", (80, 80), "tower_arrow_spec_5.png", style=SPEC_STYLE,
+    ),
+    # Cannon specialization I–V
+    AssetSpec(
+        "tower_cannon_spec_1",
+        "stone cannon tower with mild reinforcement: short iron bands on barrel, tidy ammo pile, top-down gray stone",
+        "512x512", (80, 80), "tower_cannon_spec_1.png", style=SPEC_STYLE,
+    ),
+    AssetSpec(
+        "tower_cannon_spec_2",
+        "stone cannon tower with longer barrel, reinforced carriage wheels, more cannonballs stacked, gold rivets, top-down",
+        "512x512", (80, 80), "tower_cannon_spec_2.png", style=SPEC_STYLE,
+    ),
+    AssetSpec(
+        "tower_cannon_spec_3",
+        "masterwork stone cannon tower with thick plated barrel, steel wheels, large ammo crates, brass fittings, top-down",
+        "512x512", (80, 80), "tower_cannon_spec_3.png", style=SPEC_STYLE,
+    ),
+    AssetSpec(
+        "tower_cannon_spec_4",
+        "elite heavy cannon tower with oversized reinforced muzzle, dual ammo racks, gold-trimmed stone base, top-down",
+        "512x512", (80, 80), "tower_cannon_spec_4.png", style=SPEC_STYLE,
+    ),
+    AssetSpec(
+        "tower_cannon_spec_5",
+        "legendary siege cannon tower, massive gold-banded barrel, fortress pedestal, stacked munitions, top-down",
+        "512x512", (80, 80), "tower_cannon_spec_5.png", style=SPEC_STYLE,
+    ),
+    # Shock specialization I–V
+    AssetSpec(
+        "tower_shock_spec_1",
+        "shock pulse tower with one copper coil ring, wooden/stone base, pale blue-gray core (not elemental frost), top-down",
+        "512x512", (80, 80), "tower_shock_spec_1.png", style=SPEC_STYLE,
+    ),
+    AssetSpec(
+        "tower_shock_spec_2",
+        "shock pulse tower with two stacked copper coils, thicker iron core, reinforced platform, gold bolts, top-down",
+        "512x512", (80, 80), "tower_shock_spec_2.png", style=SPEC_STYLE,
+    ),
+    AssetSpec(
+        "tower_shock_spec_3",
+        "masterwork shock tower with triple coils, bright iron core, brass plates, sturdy ranch pedestal, top-down",
+        "512x512", (80, 80), "tower_shock_spec_3.png", style=SPEC_STYLE,
+    ),
+    AssetSpec(
+        "tower_shock_spec_4",
+        "elite shock tower with dense coil nest, glowing metal core (neutral white-gold), heavy gold fittings, top-down",
+        "512x512", (80, 80), "tower_shock_spec_4.png", style=SPEC_STYLE,
+    ),
+    AssetSpec(
+        "tower_shock_spec_5",
+        "legendary craftsmanship shock tower, towering coil stack, radiant white-gold core, ornate gold ranch keep, top-down",
+        "512x512", (80, 80), "tower_shock_spec_5.png", style=SPEC_STYLE,
+    ),
+]
+
 UPGRADE_STYLE = (
     "2D top-down tower defense game sprite, pastoral fantasy, clear upgrade evolution of the base tower design, "
     "keep same footprint and stone pedestal but add visible new elemental power, ONLY the tower, "
@@ -755,7 +844,7 @@ WOLF_SHEET_ASSETS: list[SheetSpec] = [
     ),
 ]
 
-ALL_ASSETS = ASSETS + UPGRADE_ASSETS + VFX_ASSETS
+ALL_ASSETS = ASSETS + SPEC_ASSETS + UPGRADE_ASSETS + VFX_ASSETS
 
 EVENT_BG_STYLE = (
     "2D top-down pixel art game map background, pastoral fantasy meadow ground ONLY, "
@@ -1125,7 +1214,30 @@ UI_ASSETS: list[AssetSpec] = [
     ),
 ]
 
-ALL_ASSETS = ASSETS + UPGRADE_ASSETS + VFX_ASSETS + COMBO_ASSETS + EVENT_BG_ASSETS + UI_ASSETS
+ICON_STYLE = (
+    "2D game application icon, square composition, pastoral fantasy tower defense, "
+    + PIXEL_ART + ", "
+    "readable at tiny size, bold silhouette, soft rounded square green meadow frame, "
+    "no text, no watermark, no UI chrome, centered subject"
+)
+
+ICON_ASSETS: list[AssetSpec] = [
+    AssetSpec(
+        "app_icon",
+        (
+            "cute fluffy white sheep face centered, big friendly eyes, soft wool tufts, "
+            "tiny wooden fence hint behind sheep, warm cozy pastoral mood, "
+            "solid leafy green background filling the square like a mobile game icon"
+        ),
+        "1024x1024",
+        (256, 256),
+        "icon.png",
+        use_chroma=False,
+        style=ICON_STYLE,
+    ),
+]
+
+ALL_ASSETS = ASSETS + SPEC_ASSETS + UPGRADE_ASSETS + VFX_ASSETS + COMBO_ASSETS + EVENT_BG_ASSETS + UI_ASSETS + ICON_ASSETS
 
 
 def load_api_key(explicit: str | None) -> str:
@@ -1567,6 +1679,7 @@ def main() -> None:
     parser.add_argument("--skip-existing", action="store_true", help="Skip if output PNG exists")
     parser.add_argument("--list", action="store_true", help="List asset names")
     parser.add_argument("--upgrades", action="store_true", help="Generate tower upgrade preview sprites only")
+    parser.add_argument("--spec", action="store_true", help="Generate specialization tower sprites only")
     parser.add_argument("--sheets", action="store_true", help="Generate wolf animation sprite sheets only")
     parser.add_argument("--all", action="store_true", help="Generate all assets including wolf animation sheets")
     parser.add_argument("--reprocess", action="store_true", help="Re-chroma-key from _raw/ without API calls")
@@ -1597,6 +1710,8 @@ def main() -> None:
         asset_targets = ALL_ASSETS
     elif args.upgrades:
         asset_targets = UPGRADE_ASSETS
+    elif args.spec:
+        asset_targets = SPEC_ASSETS
     elif args.vfx:
         asset_targets = VFX_ASSETS
     elif args.sprites:
